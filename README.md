@@ -27,6 +27,8 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
+| Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
 | Title pages | Poster tap opens a sheet with synopsis, cast, actions (play/list/rate/collection/download), resume bar and similar titles. |
 | Collections | Named user lists with add-from-card, rename, per-title remove and delete; header badge + palette entry. |
 | Backup | Settings → App export/import of library, ratings and collections as JSON. |
@@ -250,6 +252,28 @@ rows* toggle and a ratings counter with a clear action.
 
 ---
 
+## Live TV guide
+
+The Live tab now carries a working **EPG** under its signal test:
+
+* **Six channels** (StreamFlix One, Noir, Neon, Laugh Track, After Dark, Kids Zone), each with a
+  curated pool — *Kids Zone* only shows 7+, *After Dark* only 16+.
+* **Four upcoming slots per channel**, each block sized by its runtime (30/45/60/90 min), starting
+  at the previous hour so there is always something already playing.
+* The **on-air** slot gets a red border, a live dot, a ▶ shortcut and a progress bar that advances;
+  the grid rebuilds every 30 s and is deterministic per day (`lib/epg.js`).
+* Clicking a slot opens the **title sheet**; ▶ plays the channel's current programme.
+
+**Gift cards** live on the Plans page: paste any `SF-XXXX-XXXX` code and three months of credit
+(R567) lands on the account, persisted in `streamflix.credit.v1`, with an inline error for anything
+that doesn't match the shape.
+
+| TV guide | Gift cards |
+|---|---|
+| ![TV guide](./docs/tv-guide.png) | ![Gift cards](./docs/gift-card.png) |
+
+---
+
 ## Title pages
 
 Tapping a poster (grid, shelf, carousel, search result, Story row or collection chip) opens a
@@ -380,7 +404,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.9.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.10.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -442,6 +466,8 @@ streamflix/
         ├── StatsTab.jsx + .css      # Story tab: watch stats, genre mix, badges
         ├── CollectionsPanel.jsx + .css # user lists drawer (create, rename, add, delete)
         ├── TitleSheet.jsx + .css    # pre-play detail sheet (synopsis, cast, actions, similar)
+        ├── TvGuide.jsx + .css       # six-channel EPG for the Live tab
+        ├── ../lib/epg.js            # deterministic schedule builder
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 

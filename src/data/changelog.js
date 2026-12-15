@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.9.0';
+export const APP_VERSION = '2.10.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.10.0',
+    date: '15 Dec 2026',
+    title: 'Live TV guide and gift cards',
+    items: [
+      { icon: '▤', text: 'A real TV guide under the Live tab: six channels, four upcoming slots each, sized by runtime.' },
+      { icon: '●', text: 'The on-air programme carries a live dot, a progress bar that creeps forward, and a ▶ shortcut.' },
+      { icon: '◷', text: 'The schedule is generated deterministically per day and refreshes every 30 seconds.' },
+      { icon: '🎁', text: 'Plans gained gift card redemption: any SF-XXXX-XXXX code adds three months of credit.' },
+      { icon: '⚠', text: 'Wrong codes get an inline error instead of silently failing; successful ones toast and lock in.' },
+      { icon: '⟳', text: 'Credit persists in streamflix.credit.v1 and is shown on the Plans page after redemption.' },
+    ],
+  },
   {
     version: '2.9.0',
     date: '15 Dec 2026',

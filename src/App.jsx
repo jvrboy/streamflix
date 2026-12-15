@@ -28,6 +28,7 @@ import SearchOverlay from './components/SearchOverlay';
 import StatsTab from './components/StatsTab';
 import CollectionsPanel from './components/CollectionsPanel';
 import TitleSheet from './components/TitleSheet';
+import TvGuide from './components/TvGuide';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
@@ -51,6 +52,13 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [credit, setCredit] = useState(() => {
+    try {
+      return Number(localStorage.getItem('streamflix.credit.v1') || 0) || 0;
+    } catch (error) {
+      return 0;
+    }
+  });
   const [collectionFocus, setCollectionFocus] = useState(null);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
@@ -313,6 +321,20 @@ function Shell() {
     activeProfileHandle: profileHandle,
     pushEvent,
     notify,
+    credit,
+    onRedeem: (months) => {
+      setCredit(current => {
+        const next = current + months * 189;
+        try {
+          localStorage.setItem('streamflix.credit.v1', String(next));
+        } catch (error) {
+          /* ignore */
+        }
+        return next;
+      });
+      notify(`Gift card redeemed · R${months * 189} credit added`);
+      pushEvent('Gift card redeemed', `${months} months of credit`, '🎁');
+    },
     onAddToCollection: (item) => {
       setCollectionFocus(item);
       setCollectionsOpen(true);
@@ -1104,7 +1126,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
 }
 
 /* ───────────────────────────── PLANS ──────────────────────────── */
-function PlansTab({ tier, choosePlan, settings, t }) {
+function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
   const cardStyle = { width: '100%', maxWidth: 320, height: 420 };
   return (
     <section className="plans">
@@ -1155,10 +1177,66 @@ function PlansTab({ tier, choosePlan, settings, t }) {
           </div>
         </PixelCard>
       </div>
+      <GiftCard onRedeem={onRedeem} credit={credit} />
       <p className="plans-note">
         Every plan updates <strong>SubscriptionContext</strong> — the nav badge, the player's ad gate and quality cap follow along.
       </p>
     </section>
+  );
+}
+
+/* ── GIFT CARD ── */
+const GIFT_PATTERN = /^SF-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/i;
+
+function GiftCard({ onRedeem, credit }) {
+  const [code, setCode] = useState('');
+  const [state, setState] = useState('idle');
+  const [message, setMessage] = useState('');
+
+  const submit = (event) => {
+    event.preventDefault();
+    const clean = code.trim();
+    if (!GIFT_PATTERN.test(clean)) {
+      setState('error');
+      setMessage('That code doesn’t look right — try SF-XXXX-XXXX.');
+      return;
+    }
+    const months = 3;
+    setState('done');
+    setMessage(`R${months * 189} credit added · ${months} months of Premium unlocked`);
+    onRedeem?.(months);
+    setCode('');
+  };
+
+  return (
+    <form className="gift" onSubmit={submit}>
+      <div className="gift__text">
+        <p className="eyebrow">Gift cards</p>
+        <h3>Redeem a code</h3>
+        <p>Any code in the shape <code>SF-XXXX-XXXX</code> tops up this profile for three months.</p>
+        {credit > 0 && <span className="gift__credit">Credit on account: R{credit}</span>}
+      </div>
+      <div className="gift__form">
+        <input
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value.toUpperCase());
+            if (state !== 'idle') {
+              setState('idle');
+              setMessage('');
+            }
+          }}
+          placeholder="SF-7QK2-M4TZ"
+          aria-label="Gift card code"
+          spellCheck="false"
+          maxLength={12}
+        />
+        <button type="submit" className="btn btn-red btn-sm">Redeem</button>
+      </div>
+      {message && (
+        <p className="gift__msg" data-state={state}>{state === 'error' ? '✕' : '✓'} {message}</p>
+      )}
+    </form>
   );
 }
 
@@ -1207,7 +1285,7 @@ function ProfilesTab({ chooseProfile, settings, t, activeProfileHandle }) {
 }
 
 /* ───────────────────────────── LIVE ───────────────────────────── */
-function LiveTab({ openTitle, isMobile, settings, t }) {
+function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
   return (
     <section className="live-tab">
       <div className="live-tab__bg">
@@ -1262,6 +1340,8 @@ function LiveTab({ openTitle, isMobile, settings, t }) {
             <span className="live-stat__label">channels</span>
           </div>
         </div>
+
+        <TvGuide onOpen={openDetail} onPlay={openTitle} />
       </div>
     </section>
   );
