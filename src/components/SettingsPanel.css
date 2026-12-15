@@ -248,3 +248,14 @@
   .seg__btn { flex: 1; }
   .keys kbd { min-width: 78px; }
 }
+
+
+/* file-picker styled as a button */
+.set__file { position: relative; overflow: hidden; cursor: pointer; }
+.set__file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.collections-btn { position: relative; }

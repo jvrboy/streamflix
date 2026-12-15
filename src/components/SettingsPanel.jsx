@@ -69,10 +69,10 @@ function Group({ title, note, children }) {
 }
 
 const SHORTCUTS = [
-  ['1 – 5', 'Jump to a tab'],
+  ['1 – 6', 'Jump to a tab'],
   ['Alt ← / →', 'Previous / next tab'],
   ['⌘K  ·  Ctrl K', 'Command palette'],
-  ['/  ·  ⌘,', 'Search  ·  settings'],
+  ['/  ·  ⌘F', 'Search overlay'],
   ['?', 'This list'],
   ['Space  ·  K', 'Play / pause in the player'],
   ['← / →', 'Seek by your skip interval'],
@@ -82,7 +82,7 @@ const SHORTCUTS = [
   ['⌘,', 'Settings drawer'],
   ['H  ·  L', 'Previous / next tab (vim keys)'],
   ['J  ·  K', 'Scroll down / up (vim keys)'],
-  ['?', 'Player shortcut map'],
+  ['?', 'Player shortcut map (in the player)'],
 ];
 
 export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify }) {
@@ -110,6 +110,41 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
     : installable
       ? 'Adds StreamFlix to your dock or home screen.'
       : 'Use your browser menu → “Install app” / “Add to Home Screen”.';
+
+  const handleExport = () => {
+    const payload = {
+      app: 'streamflix',
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      library: library.snapshot ? library.snapshot() : {},
+      settings: typeof localStorage !== 'undefined' ? JSON.parse(localStorage.getItem('streamflix.settings.v1') || '{}') : {},
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `streamflix-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    notify?.(`Backup exported · ${library.count} list items, ${library.collectionCount} collections`);
+  };
+
+  const handleImport = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const payload = parsed?.library ?? parsed;
+      const ok = library.importData(payload);
+      notify?.(ok ? `Restored ${payload?.list?.length || 0} list items` : 'That file is not a StreamFlix backup');
+    } catch (error) {
+      notify?.('Could not read that backup file');
+    }
+  };
 
   const handleInstall = async () => {
     const accepted = await promptInstall();
@@ -451,8 +486,8 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
 
           <Group title="Shortcuts">
             <ul className="keys">
-              {SHORTCUTS.map(([keys, what]) => (
-                <li key={keys}>
+              {SHORTCUTS.map(([keys, what], index) => (
+                <li key={`${keys}-${index}`}>
                   <kbd>{keys}</kbd>
                   <span>{what}</span>
                 </li>
@@ -471,6 +506,17 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
             </Row>
             <Row title="Version" hint="Release notes live under Your data.">
               <span className="set__value">v{APP_VERSION}</span>
+            </Row>
+            <Row title="Backup" hint="Downloads My List, progress, ratings and collections as JSON.">
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleExport}>
+                Export
+              </button>
+            </Row>
+            <Row title="Restore" hint="Replaces this device’s library from a backup file.">
+              <label className="btn btn-ghost btn-sm set__file">
+                Import
+                <input type="file" accept="application/json,.json" onChange={handleImport} />
+              </label>
             </Row>
           </Group>
 

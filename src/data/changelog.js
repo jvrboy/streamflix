@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.8.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.8.0',
+    date: '15 Dec 2026',
+    title: 'Collections and device backups',
+    items: [
+      { icon: '🗂', text: 'Collections: build your own lists (“Weekend sci-fi”, “Sunday night”) from the new header drawer.' },
+      { icon: '＋', text: 'Add any title to a collection straight from its poster card — the drawer opens focused on it.' },
+      { icon: '✎', text: 'Rename, expand, remove single titles or delete a whole collection; the header badge tracks how many you have.' },
+      { icon: '⤓', text: 'Settings → App → Export writes a JSON backup of My List, progress, ratings and collections.' },
+      { icon: '⤒', text: 'Import restores that file on another device — collections and watch history come back.' },
+      { icon: '⌘', text: 'Collections are also in the command palette, and shortcut hints now list ⌘F and tabs 1–6.' },
+    ],
+  },
   {
     version: '2.7.0',
     date: '15 Dec 2026',

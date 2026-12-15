@@ -27,6 +27,8 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Collections | Named user lists with add-from-card, rename, per-title remove and delete; header badge + palette entry. |
+| Backup | Settings → App export/import of library, ratings and collections as JSON. |
 | Story | Sixth tab: watch-time minutes, genre mix, 7-day chart, top titles and 8 badges, all computed on-device. |
 | Discover | Search overlay (⌘F) with fuzzy ranking, genre chips, recents; 👍/👎 ratings feeding a “For you” shelf. |
 | Watch party | Rooms with invite links, cross-tab playback sync over BroadcastChannel and live reactions. |
@@ -247,6 +249,27 @@ rows* toggle and a ratings counter with a clear action.
 
 ---
 
+## Collections & backups
+
+**Collections** are your own lists, separate from My List:
+
+* Header 🗂 button (with a live count) or the palette command opens the drawer.
+* Create, **rename inline**, expand, remove titles one by one, or delete a whole collection
+  (two-step confirm).
+* Every poster card carries a `＋` — it opens the drawer focused on that title so one tap files it.
+* Stored inside `streamflix.library.v1`, so collections sync across tabs like the rest of the library.
+
+**Settings → App → Backup** exports a single JSON file (`streamflix-backup-YYYY-MM-DD.json`) holding
+My List, progress, ratings and collections plus your settings; **Restore** reads it back through a
+file picker and replaces the local library. Verified round-trip: export → edit → import restored
+both collections and their items.
+
+| Collections drawer | On a phone |
+|---|---|
+| ![Collections](./docs/collections.png) | ![Collections mobile](./docs/collections-mobile.png) |
+
+---
+
 ## Watch parties
 
 Start a room from the 👥 header button, share `?party=CODE`, and every tab in the room follows the
@@ -335,7 +358,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.7.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.8.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -395,6 +418,7 @@ streamflix/
         ├── WhatsNew.jsx + .css      # release notes modal
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe
         ├── StatsTab.jsx + .css      # Story tab: watch stats, genre mix, badges
+        ├── CollectionsPanel.jsx + .css # user lists drawer (create, rename, add, delete)
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 

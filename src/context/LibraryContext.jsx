@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 const STORAGE_KEY = 'streamflix.library.v1';
 const CHANNEL = 'streamflix-library';
 
-const EMPTY = { list: [], progress: {}, updated: {}, downloads: {}, ratings: {} };
+const EMPTY = { list: [], progress: {}, updated: {}, downloads: {}, ratings: {}, collections: [] };
 
 const LibraryContext = createContext(null);
 
@@ -19,6 +19,7 @@ function load() {
       updated: parsed.updated && typeof parsed.updated === 'object' ? parsed.updated : {},
       downloads: parsed.downloads && typeof parsed.downloads === 'object' ? parsed.downloads : {},
       ratings: parsed.ratings && typeof parsed.ratings === 'object' ? parsed.ratings : {},
+      collections: Array.isArray(parsed.collections) ? parsed.collections : [],
     };
   } catch (error) {
     return EMPTY;
@@ -150,6 +151,75 @@ export function LibraryProvider({ children }) {
     setState(current => ({ ...current, ratings: {} }));
   }, []);
 
+  /* ── collections ─────────────────────────────────────────────── */
+  const newId = () => `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const createCollection = useCallback((name) => {
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return null;
+    const id = newId();
+    setState(current => ({
+      ...current,
+      collections: [...current.collections, { id, name: clean, items: [], createdAt: Date.now() }],
+    }));
+    return id;
+  }, []);
+
+  const renameCollection = useCallback((id, name) => {
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return;
+    setState(current => ({
+      ...current,
+      collections: current.collections.map(col => (col.id === id ? { ...col, name: clean } : col)),
+    }));
+  }, []);
+
+  const deleteCollection = useCallback((id) => {
+    setState(current => ({ ...current, collections: current.collections.filter(col => col.id !== id) }));
+  }, []);
+
+  const toggleInCollection = useCallback((id, titleId) => {
+    setState(current => ({
+      ...current,
+      collections: current.collections.map(col => {
+        if (col.id !== id) return col;
+        const has = col.items.includes(titleId);
+        return { ...col, items: has ? col.items.filter(x => x !== titleId) : [...col.items, titleId] };
+      }),
+    }));
+  }, []);
+
+  const clearCollections = useCallback(() => {
+    setState(current => ({ ...current, collections: [] }));
+  }, []);
+
+  /** replace the whole library blob (backup restore) */
+  const importData = useCallback((payload) => {
+    if (!payload || typeof payload !== 'object') return false;
+    const safe = {
+      list: Array.isArray(payload.list) ? payload.list : [],
+      progress: payload.progress && typeof payload.progress === 'object' ? payload.progress : {},
+      updated: payload.updated && typeof payload.updated === 'object' ? payload.updated : {},
+      downloads: payload.downloads && typeof payload.downloads === 'object' ? payload.downloads : {},
+      ratings: payload.ratings && typeof payload.ratings === 'object' ? payload.ratings : {},
+      collections: Array.isArray(payload.collections) ? payload.collections : [],
+    };
+    setState(safe);
+    return true;
+  }, []);
+
+  const snapshot = useCallback(
+    () => ({
+      list: state.list,
+      progress: state.progress,
+      updated: state.updated,
+      downloads: state.downloads,
+      ratings: state.ratings,
+      collections: state.collections,
+    }),
+    [state]
+  );
+
   // advance every in-flight transfer twice a second
   useEffect(() => {
     const timer = setInterval(() => {
@@ -176,6 +246,15 @@ export function LibraryProvider({ children }) {
       downloads: state.downloads,
       ratings: state.ratings,
       ratedCount: Object.keys(state.ratings).length,
+      collections: state.collections,
+      collectionCount: state.collections.length,
+      createCollection,
+      renameCollection,
+      deleteCollection,
+      toggleInCollection,
+      clearCollections,
+      importData,
+      snapshot,
       rate,
       clearRatings,
       count: state.list.length,
@@ -208,6 +287,13 @@ export function LibraryProvider({ children }) {
       clearDownloads,
       rate,
       clearRatings,
+      createCollection,
+      renameCollection,
+      deleteCollection,
+      toggleInCollection,
+      clearCollections,
+      importData,
+      snapshot,
     ]
   );
 

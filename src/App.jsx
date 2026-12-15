@@ -26,6 +26,7 @@ import MiniPlayer from './components/MiniPlayer';
 import PartyPanel from './components/PartyPanel';
 import SearchOverlay from './components/SearchOverlay';
 import StatsTab from './components/StatsTab';
+import CollectionsPanel from './components/CollectionsPanel';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
@@ -47,6 +48,8 @@ function Shell() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [collectionFocus, setCollectionFocus] = useState(null);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
   const unlocked = useRef(new Set());
@@ -303,6 +306,10 @@ function Shell() {
     activeProfileHandle: profileHandle,
     pushEvent,
     notify,
+    onAddToCollection: (item) => {
+      setCollectionFocus(item);
+      setCollectionsOpen(true);
+    },
     catalog: visibleCatalog,
     featured: visibleFeatured,
     t,
@@ -347,6 +354,25 @@ function Shell() {
             >
               <span className="kbd-only">⌘K</span>
               <span className="touch-only" aria-hidden="true">⌕</span>
+            </button>
+            <button
+              className="icon-btn icon-badge collections-btn"
+              type="button"
+              onClick={() => {
+                setCollectionFocus(null);
+                setCollectionsOpen(true);
+              }}
+              aria-label={`Collections — ${library.collectionCount} saved`}
+              title="Collections"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h11" />
+                <path d="M4 12h11" />
+                <path d="M4 17h7" />
+                <path d="M19 8v6" />
+                <path d="M16 11h6" />
+              </svg>
+              {library.collectionCount > 0 && <span className="icon-badge__dot">{library.collectionCount}</span>}
             </button>
             <button
               className="icon-btn icon-badge"
@@ -526,6 +552,17 @@ function Shell() {
             },
           },
           {
+            id: 'cmd:collections',
+            label: `Open collections (${library.collectionCount})`,
+            meta: 'Group titles into your own lists',
+            glyph: '🗂',
+            badge: 'app',
+            run: () => {
+              setCollectionFocus(null);
+              setCollectionsOpen(true);
+            },
+          },
+          {
             id: 'cmd:search',
             label: 'Search titles',
             meta: 'Fuzzy search with genre filters and ratings',
@@ -634,6 +671,17 @@ function Shell() {
         onRate={library.rate}
         library={library}
         notify={notify}
+      />
+
+      <CollectionsPanel
+        open={collectionsOpen}
+        onClose={() => {
+          setCollectionsOpen(false);
+          setCollectionFocus(null);
+        }}
+        catalog={visibleCatalog}
+        focusTitle={collectionFocus}
+        onOpen={openTitle}
       />
 
       <PartyPanel open={partyOpen} onClose={() => setPartyOpen(false)} notify={notify} />
@@ -903,7 +951,7 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
 }
 
 /* ──────────────────────────── BROWSE ──────────────────────────── */
-function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t, notify }) {
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection }) {
   const [hovered, setHovered] = React.useState(null);
   return (
     <section className="browse">
@@ -982,6 +1030,16 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
                       {direction === 'up' ? '👍' : '👎'}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    aria-label={`Add ${item.title} to a collection`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onAddToCollection?.(item);
+                    }}
+                  >
+                    ＋
+                  </button>
                 </div>
                 <button
                   type="button"
