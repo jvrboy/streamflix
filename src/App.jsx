@@ -1,0 +1,1065 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import FlexCarousel from './components/FlexCarousel';
+import OptionWheel from './components/OptionWheel';
+import FluidGlass from './components/FluidGlass';
+import ProfileCard from './components/ProfileCard';
+import PixelCard from './components/PixelCard';
+import Counter from './components/Counter';
+import HoloMosaic from './components/HoloMosaic';
+import Threads from './components/Threads';
+import FaultyTerminal from './components/FaultyTerminal';
+import StreamingPlayer from './components/StreamingPlayer';
+import BrainNav from './components/BrainNav';
+import CommandPalette from './components/CommandPalette';
+import TabView from './components/TabView';
+import { TABS } from './navigation/tabs';
+import { useTabRouter } from './navigation/useTabRouter';
+import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
+import { SettingsProvider, useSettings } from './context/SettingsContext';
+import { LibraryProvider, useLibrary } from './context/LibraryContext';
+import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
+import SettingsPanel from './components/SettingsPanel';
+import ActivityPanel from './components/ActivityPanel';
+import ProfileMenu from './components/ProfileMenu';
+import PinPad from './components/PinPad';
+import MiniPlayer from './components/MiniPlayer';
+import WhatsNew from './components/WhatsNew';
+import { APP_VERSION } from './data/changelog';
+import { useT } from './i18n/strings';
+import { CATALOG, FEATURED, GENRES, PROFILES, allowsTitle } from './data/catalog';
+
+const SEEN_KEY = `streamflix.whatsnew.${APP_VERSION}`;
+
+function Shell() {
+  const { tier, setTier, profile, setProfile, showAds, profileHandle, setProfileHandle, kids, setKids } = useSubscription();
+  const settings = useSettings();
+  const library = useLibrary();
+  const notifications = useNotifications();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [activityTab, setActivityTab] = useState('downloads');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [pinTarget, setPinTarget] = useState(null);
+  const [mini, setMini] = useState(null);
+  const unlocked = useRef(new Set());
+  const [genre, setGenre] = useState('All Titles');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1280);
+  const router = useTabRouter(TABS, {
+    startPage: settings.startPage,
+    singleKey: settings.singleKey,
+    vimKeys: settings.vimKeys,
+  });
+
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isMobile = vw < 760;
+
+  // first run on a new version: surface the release notes
+  useEffect(() => {
+    let timer;
+    try {
+      if (!window.localStorage.getItem(SEEN_KEY)) {
+        timer = window.setTimeout(() => {
+          setWhatsNewOpen(true);
+          window.localStorage.setItem(SEEN_KEY, '1');
+        }, 1400);
+      }
+    } catch (error) {
+      /* ignore */
+    }
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // ⌘K / Ctrl+K / "/" opens the command palette
+  useEffect(() => {
+    const onKey = (event) => {
+      const typing =
+        event.target &&
+        (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA' || event.target.isContentEditable);
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen(open => !open);
+        return;
+      }
+      if (!typing && !event.metaKey && !event.ctrlKey && document.querySelector('[aria-modal="true"]')) return;
+      if (!typing && settings.singleKey && event.key === '/') {
+        event.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+        event.preventDefault();
+        setSettingsOpen(true);
+        return;
+      }
+      if (!typing && settings.singleKey && !event.metaKey && !event.ctrlKey && event.key === '?') {
+        event.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settings.singleKey]);
+
+  const pushEvent = useCallback(
+    (title, body, icon = '•') => notifications.push(title, body, icon),
+    [notifications]
+  );
+
+  // maturity ceiling + kids mode filter the whole app
+  const visibleCatalog = useMemo(
+    () => CATALOG.filter(item => allowsTitle(item, settings)),
+    [settings.maturityLimit, settings.kidsMode] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const visibleFeatured = useMemo(
+    () => FEATURED.filter(item => allowsTitle(item, settings)),
+    [settings.maturityLimit, settings.kidsMode] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const t = useT();
+  const tabs = useMemo(() => TABS.map(tab => ({ ...tab, label: t(`tab.${tab.id}`) })), [t]);
+  const wheelGenres = useMemo(() => ['All Titles', ...GENRES], []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return visibleCatalog.filter(item => {
+      if (q) return item.title.toLowerCase().includes(q) || item.genre.toLowerCase().includes(q);
+      return genre === 'All Titles' || item.genre === genre;
+    });
+  }, [genre, search, visibleCatalog]);
+
+  const notify = useCallback((msg, action = null) => {
+    setToast({ msg, action });
+    window.clearTimeout(notify.timer);
+    notify.timer = window.setTimeout(() => setToast(null), action ? 4200 : 2600);
+  }, []);
+
+  const toggleListItem = useCallback(
+    (item) => {
+      const inList = library.has(item.id);
+      library.toggle(item.id);
+      if (inList && settings.notifyUndo) {
+        notify(`Removed ${item.title} from My List`, {
+          label: 'Undo',
+          onClick: () => {
+            library.toggle(item.id);
+            notify(`Restored ${item.title}`);
+          },
+        });
+        return;
+      }
+      notify(inList ? `Removed ${item.title} from My List` : `Added ${item.title} to My List`);
+    },
+    [library, notify, settings.notifyUndo]
+  );
+
+  const openTitle = useCallback((item) => {
+    const found = CATALOG.find(c => c.title === item.title) || CATALOG[0];
+    setMini(null);
+    setSelected(found);
+  }, []);
+
+  // a finished transfer becomes a toast + a feed entry
+  const previousDownloads = useRef({});
+  useEffect(() => {
+    const next = library.downloads;
+    Object.entries(next).forEach(([id, download]) => {
+      const was = previousDownloads.current[id];
+      if (download.state === 'ready' && was?.state !== 'ready') {
+        const item = CATALOG.find(entry => entry.id === id);
+        if (item) {
+          notify(`${item.title} is ready offline`);
+          pushEvent('Download complete', `${item.title} · ${download.quality} — available offline.`, '⤓');
+        }
+      }
+    });
+    previousDownloads.current = next;
+  }, [library.downloads, notify, pushEvent]);
+
+  const choosePlan = useCallback(
+    (plan, { jump = true } = {}) => {
+      setTier(plan);
+      if (settings.notifyPlan) {
+        notify(`Plan switched to ${plan.toUpperCase()} ${plan === 'free' ? '— ads on' : '— ad-free'}`);
+        pushEvent('Plan updated', `You are now on ${plan.toUpperCase()}${plan === 'free' ? ' with ads' : ' — ad-free'}.`, '◇');
+      }
+      if (jump) router.go('plans');
+    },
+    [notify, pushEvent, router, setTier, settings.notifyPlan]
+  );
+
+  const activateProfile = useCallback(
+    (p) => {
+      setProfile(p.name);
+      setProfileHandle(p.handle);
+      setTier(p.tier);
+      setKids(!!p.kids);
+      settings.set('kidsMode', !!p.kids);
+      setProfileMenuOpen(false);
+      notify(`Profile: ${p.name} · ${p.tier}${p.kids ? ' · kids' : ''}`);
+      pushEvent('Profile switched', `Now watching as ${p.name}`, '◎');
+    },
+    [notify, pushEvent, setKids, setProfile, setProfileHandle, setTier, settings]
+  );
+
+  const chooseProfile = useCallback(
+    (p) => {
+      if (settings.requirePin && p.pin && !unlocked.current.has(p.handle)) {
+        setPinTarget(p);
+        return;
+      }
+      activateProfile(p);
+    },
+    [activateProfile, settings.requirePin]
+  );
+
+  const toggleDownload = useCallback(
+    (item) => {
+      const existing = library.downloads[item.id];
+      if (existing) {
+        library.removeDownload(item.id);
+        notify(`${item.title} removed from downloads`);
+        return;
+      }
+      library.startDownload(item.id, settings.downloadQuality);
+      notify(`Downloading ${item.title} · ${settings.downloadQuality}`, settings.wifiOnly
+        ? null
+        : { label: 'Fast mode', onClick: () => notify('Fast mode available on Wi-Fi') });
+      pushEvent('Download started', `${item.title} · ${settings.downloadQuality}`, '⤓');
+    },
+    [library, notify, pushEvent, settings.downloadQuality, settings.wifiOnly]
+  );
+
+  const onSearchChange = (value) => {
+    setSearch(value);
+    if (value && router.active !== 'browse') router.go('browse');
+  };
+
+  const tabProps = {
+    tier,
+    showAds,
+    isMobile,
+    genre,
+    setGenre,
+    wheelGenres,
+    search,
+    filtered,
+    openTitle,
+    choosePlan,
+    chooseProfile,
+    profile,
+    go: router.go,
+    settings,
+    library,
+    toggleListItem,
+    toggleDownload,
+    notifications,
+    activeProfileHandle: profileHandle,
+    pushEvent,
+    catalog: visibleCatalog,
+    featured: visibleFeatured,
+    t,
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar-inner">
+          <button className="logo" type="button" onClick={() => router.go('home')} aria-label="StreamFlix home">
+            STREAM<span>FLIX</span>
+          </button>
+
+          <BrainNav
+            tabs={tabs}
+            active={router.active}
+            onChange={router.go}
+            pending={router.pending}
+            variant="top"
+            onOpenPalette={() => setPaletteOpen(true)}
+          />
+
+          <div className="topbar-right">
+            <input
+              className="search"
+              placeholder={t('search.placeholder')}
+              value={search}
+              onChange={e => onSearchChange(e.target.value)}
+              aria-label="Search titles"
+            />
+            <button
+              className="icon-btn palette-btn"
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+            >
+              <span className="kbd-only">⌘K</span>
+              <span className="touch-only" aria-hidden="true">⌕</span>
+            </button>
+            <button
+              className="icon-btn icon-badge"
+              type="button"
+              onClick={() => {
+                setActivityTab('downloads');
+                setActivityOpen(true);
+              }}
+              aria-label="Downloads"
+              title="Downloads"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12" />
+                <path d="m7 11 5 5 5-5" />
+                <path d="M4 20h16" />
+              </svg>
+              {library.downloadCount > 0 && <span className="icon-badge__dot">{library.downloadCount}</span>}
+            </button>
+            <button
+              className="icon-btn icon-badge"
+              type="button"
+              onClick={() => {
+                setActivityTab('activity');
+                setActivityOpen(true);
+              }}
+              aria-label="Activity"
+              title="Activity"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 1 0 6 8c0 7-3 8-3 8h18s-3-1-3-8" />
+                <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+              </svg>
+              {notifications.unread > 0 && <span className="icon-badge__dot">{notifications.unread}</span>}
+            </button>
+            <button
+              className="icon-btn gear-btn"
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open settings"
+              title="Settings · ⌘,"
+            >
+              <span aria-hidden="true">⚙</span>
+            </button>
+            <span className={`tier-badge tier-${tier}`}>
+              {tier.toUpperCase()}
+              {showAds ? ' · ADS' : ' · AD-FREE'}
+            </span>
+            <button
+              className="version-chip"
+              type="button"
+              onClick={() => setWhatsNewOpen(true)}
+              title="Release notes"
+            >
+              v{APP_VERSION}
+            </button>
+            <div className="profile-wrap">
+              <button
+                type="button"
+                className="avatar-dot avatar-btn"
+                aria-label={`Profile ${profile} — switch profile`}
+                aria-expanded={profileMenuOpen}
+                onClick={() => setProfileMenuOpen(open => !open)}
+              >
+                {profile.slice(0, 1)}
+                {kids && <i className="avatar-btn__kids" aria-hidden="true">K</i>}
+              </button>
+              <ProfileMenu
+                open={profileMenuOpen}
+                onClose={() => setProfileMenuOpen(false)}
+                profiles={PROFILES}
+                activeHandle={profileHandle}
+                onSelect={chooseProfile}
+                onManage={() => {
+                  setProfileMenuOpen(false);
+                  router.go('profiles');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="stage">
+        <TabView id={router.active} direction={router.direction} onSwipe={router.step}>
+          {router.active === 'home' && <HomeTab {...tabProps} />}
+          {router.active === 'browse' && <BrowseTab {...tabProps} />}
+          {router.active === 'plans' && <PlansTab {...tabProps} />}
+          {router.active === 'profiles' && <ProfilesTab {...tabProps} />}
+          {router.active === 'live' && <LiveTab {...tabProps} />}
+        </TabView>
+      </main>
+
+      <BrainNav
+        tabs={tabs}
+        active={router.active}
+        onChange={router.go}
+        pending={router.pending}
+        variant="bottom"
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        tabs={tabs}
+        activeTab={router.active}
+        catalog={visibleCatalog}
+        onClose={() => setPaletteOpen(false)}
+        onTab={(id) => router.go(id)}
+        onTitle={(item) => openTitle(item)}
+        onPlan={(plan) => choosePlan(plan, { jump: false })}
+        commands={[
+          {
+            id: 'cmd:settings',
+            label: 'Open settings',
+            meta: 'Theme, motion, playback, data',
+            glyph: '⚙',
+            badge: 'app',
+            run: () => setSettingsOpen(true),
+          },
+          {
+            id: 'cmd:theme',
+            label: 'Cycle theme',
+            meta: 'Midnight → Neon → Cinema → Mono',
+            glyph: '◑',
+            badge: 'app',
+            run: () => {
+              const order = ['midnight', 'neon', 'cinema', 'mono'];
+              const next = order[(order.indexOf(settings.theme) + 1) % order.length];
+              settings.set('theme', next);
+              notify(`Theme: ${next}`);
+            },
+          },
+          {
+            id: 'cmd:lite',
+            label: `${settings.lite ? 'Disable' : 'Enable'} lite mode`,
+            meta: 'Drop WebGL backdrops for slow devices',
+            glyph: '⚡',
+            badge: 'app',
+            run: () => {
+              settings.toggle('lite');
+              notify(settings.lite ? 'Lite mode off' : 'Lite mode on — backdrops paused');
+            },
+          },
+          {
+            id: 'cmd:list',
+            label: 'Open my list',
+            meta: `${library.count} saved ${library.count === 1 ? 'title' : 'titles'}`,
+            glyph: '♥',
+            badge: 'app',
+            run: () => router.go('home'),
+          },
+          {
+            id: 'cmd:downloads',
+            label: 'Open downloads',
+            meta: `${library.downloadCount} on this device`,
+            glyph: '⤓',
+            badge: 'app',
+            run: () => {
+              setActivityTab('downloads');
+              setActivityOpen(true);
+            },
+          },
+          {
+            id: 'cmd:kids',
+            label: `${settings.kidsMode ? 'Turn off' : 'Turn on'} kids mode`,
+            meta: 'Filters everything to 13+ and below',
+            glyph: '☺',
+            badge: 'app',
+            run: () => {
+              settings.set('kidsMode', !settings.kidsMode);
+              notify(settings.kidsMode ? 'Kids mode off' : 'Kids mode on — catalogue filtered to 13+');
+            },
+          },
+          {
+            id: 'cmd:contrast',
+            label: `${settings.contrast === 'high' ? 'Disable' : 'Enable'} high contrast`,
+            meta: 'Stronger borders and brighter text',
+            glyph: '◧',
+            badge: 'app',
+            run: () => {
+              settings.set('contrast', settings.contrast === 'high' ? 'normal' : 'high');
+              notify(settings.contrast === 'high' ? 'Contrast: normal' : 'Contrast: high');
+            },
+          },
+          {
+            id: 'cmd:lang',
+            label: 'Cycle language',
+            meta: 'English → isiZulu → Afrikaans',
+            glyph: '文',
+            badge: 'app',
+            run: () => {
+              const order = ['en', 'zu', 'af'];
+              const next = order[(order.indexOf(settings.language) + 1) % order.length];
+              settings.set('language', next);
+              notify(`Language: ${next.toUpperCase()}`);
+            },
+          },
+          {
+            id: 'cmd:whatsnew',
+            label: "What's new",
+            meta: `v${APP_VERSION} release notes`,
+            glyph: '✦',
+            badge: 'app',
+            run: () => setWhatsNewOpen(true),
+          },
+        ]}
+      />
+
+      <SettingsPanel
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenWhatsNew={() => {
+          setSettingsOpen(false);
+          setWhatsNewOpen(true);
+        }}
+        notify={notify}
+      />
+
+      <WhatsNew open={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
+
+      {mini && !selected && (
+        <MiniPlayer
+          item={mini.item}
+          onExpand={() => {
+            setSelected(mini.item);
+            setMini(null);
+          }}
+          onClose={() => setMini(null)}
+        />
+      )}
+
+      <PinPad
+        open={!!pinTarget}
+        profile={pinTarget}
+        onClose={() => setPinTarget(null)}
+        onSuccess={() => {
+          unlocked.current.add(pinTarget.handle);
+          activateProfile(pinTarget);
+          setPinTarget(null);
+        }}
+      />
+
+      <ActivityPanel
+        open={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        tab={activityTab}
+        onTab={setActivityTab}
+        onPlay={openTitle}
+        notify={notify}
+      />
+
+      {selected && (
+        <div className="modal-backdrop" onClick={() => setSelected(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <StreamingPlayer
+              itemId={selected.id}
+              title={selected.title}
+              streamUrl={selected.streamUrl}
+              poster={selected.src}
+              onClose={() => {
+                if (settings.miniOnClose && selected) {
+                  setMini({ item: selected });
+                  setSelected(null);
+                  notify('Playing in the mini player');
+                  return;
+                }
+                setSelected(null);
+              }}
+              onMinimize={() => {
+                setMini({ item: selected });
+                setSelected(null);
+              }}
+              onNext={() => {
+                const index = CATALOG.findIndex(c => c.id === selected.id);
+                setSelected(CATALOG[(index + 1) % CATALOG.length]);
+              }}
+              onUpgrade={() => {
+                setSelected(null);
+                choosePlan('premium');
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast.msg}</span>
+          {toast.action && (
+            <button
+              type="button"
+              className="toast__action"
+              onClick={() => {
+                toast.action.onClick();
+                setToast(null);
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────────── HOME ───────────────────────────── */
+function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured }) {
+  const continuing = catalog
+    .filter(item => (library.progress[item.id] || 0) > 0.02 && (library.progress[item.id] || 0) < 0.97)
+    .sort((a, b) => (library.updated[b.id] || 0) - (library.updated[a.id] || 0))
+    .slice(0, 8);
+  const listed = library.list
+    .map(id => catalog.find(item => item.id === id))
+    .filter(Boolean)
+    .slice(0, 12);
+
+  return (
+    <>
+      <section className="hero">
+        {!settings.lite && (
+          <div className="hero-bg">
+            <HoloMosaic color="#0b0b0f" metalColor="#e8ebf1" spectrum="full" tileSize={1} gap={0.08} intensity={1.1} speed={0.4} opacity={0.5} />
+          </div>
+        )}
+        <div className="hero-content">
+          <p className="eyebrow">{t('hero.eyebrow')}</p>
+          <h1>{t('hero.title1')}<br />{t('hero.title2')}</h1>
+          <p className="hero-sub">{t('hero.sub')}</p>
+          <div className="hero-cta">
+            <button className="btn btn-red btn-lg" onClick={() => openTitle(featured[0] || catalog[0])}>▶ {t('hero.play')}</button>
+            <button className="btn btn-ghost btn-lg" onClick={() => go('plans')}>{t('hero.plans')}</button>
+          </div>
+          <p className="hero-hint">
+            {t('hero.hint')}
+            <span className="kbd-only"> · press <kbd>2</kbd>–<kbd>5</kbd> to change tab</span>
+          </p>
+        </div>
+        <div className={`hero-carousel ${settings.lite ? 'hero-carousel--lite' : ''}`}>
+          {settings.lite ? (
+            <div className="lite-row">
+              {featured.map(item => (
+                <button key={item.id || item.title} type="button" className="lite-card" onClick={() => openTitle(item)}>
+                  <img src={item.src} alt={item.alt} loading="lazy" />
+                  <span>{item.title}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+          <FlexCarousel
+            items={featured}
+            preset="liquid"
+            intro="rise"
+            cardHeight={isMobile ? 0.84 : 0.62}
+            gap={isMobile ? 10 : 14}
+            fit={isMobile ? 'portrait' : 'natural'}
+            radius={12}
+            squeeze={0.2}
+            focusOnClick
+            captions
+            onSelect={(_i, item) => openTitle(item)}
+          />
+          )}
+        </div>
+      </section>
+
+      <section className="stats">
+        <div className="stat"><Counter value={15000} fontSize={34} fontWeight={800} /><span className="stat-label">Titles</span></div>
+        <div className="stat"><Counter value={190} fontSize={34} fontWeight={800} /><span className="stat-label">Countries</span></div>
+        <div className="stat"><Counter value={270} fontSize={34} fontWeight={800} suffix="M" /><span className="stat-label">Members</span></div>
+        <div className="stat"><Counter value={98} fontSize={34} fontWeight={800} suffix="%" /><span className="stat-label">Satisfaction</span></div>
+      </section>
+
+      {(continuing.length > 0 || listed.length > 0) && (
+        <section className="shelves">
+          {continuing.length > 0 && (
+            <Shelf
+              title="Continue watching"
+              hint={`${continuing.length} in progress`}
+              items={continuing}
+              progress={library.progress}
+              onOpen={openTitle}
+            />
+          )}
+          {listed.length > 0 && (
+            <Shelf
+              title="My List"
+              hint={`${library.count} saved`}
+              items={listed}
+              onOpen={openTitle}
+              onRemove={toggleListItem}
+            />
+          )}
+        </section>
+      )}
+
+      <section className="promo">
+        <div className="promo-text">
+          <p className="eyebrow">Spotlight</p>
+          <h2>Look closer.</h2>
+          <p>Our liquid-glass hero bends light in real time. Move your cursor — the glass follows. Click it to morph shapes.</p>
+          <div className="hero-cta">
+            <button className="btn btn-red" onClick={() => openTitle(catalog[7] || catalog[0])}>Watch Automaton</button>
+            <button className="btn btn-ghost" onClick={() => go('browse')}>Browse all →</button>
+          </div>
+          <p className="tiny-note">
+            You are on the <strong>{tier.toUpperCase()}</strong> plan{showAds ? ' with pre-roll ads' : ' with no ads'}.
+          </p>
+        </div>
+        <div className="promo-glass">
+          {settings.lite ? (
+            <div className="promo-lite">
+              <img src={FEATURED[0].src} alt={FEATURED[0].alt} />
+              <p>Lite mode — the liquid-glass lens is paused to save GPU time.</p>
+            </div>
+          ) : (
+          <FluidGlass
+            text={'Look closer.\nWatch in 4K.'}
+            src={FEATURED[0].src}
+            shape="lens"
+            size={260}
+            refraction={1}
+            dispersion={0.35}
+            interaction="follow"
+          />
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
+/* ── SHELF ── */
+function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
+  return (
+    <div className="shelf">
+      <div className="shelf__head">
+        <h3>{title}</h3>
+        <span>{hint}</span>
+      </div>
+      <div className="shelf__row">
+        {items.map(item => {
+          const ratio = progress ? progress[item.id] || 0 : 0;
+          return (
+            <article key={item.id} className="shelf-card" onClick={() => onOpen(item)}>
+              <div className="shelf-card__img">
+                <img src={item.src} alt={item.alt} loading="lazy" />
+                <span className="shelf-card__play" aria-hidden="true">▶</span>
+                {ratio > 0 && (
+                  <span className="shelf-card__bar">
+                    <i style={{ width: `${Math.round(ratio * 100)}%` }} />
+                  </span>
+                )}
+              </div>
+              <div className="shelf-card__body">
+                <strong>{item.title}</strong>
+                <em>
+                  {ratio > 0 ? `${Math.round(ratio * 100)}% watched` : `${item.year} · ${item.genre}`}
+                </em>
+              </div>
+              {onRemove && (
+                <button
+                  type="button"
+                  className="shelf-card__remove"
+                  aria-label={`Remove ${item.title} from My List`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onRemove(item);
+                  }}
+                >
+                  ✕
+                </button>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ──────────────────────────── BROWSE ──────────────────────────── */
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t }) {
+  const [hovered, setHovered] = React.useState(null);
+  return (
+    <section className="browse">
+      <div className="section-head">
+        <p className="eyebrow">{t('browse.eyebrow')}</p>
+        <h2>{t('browse.title')}</h2>
+        <p>{t('browse.sub')}</p>
+      </div>
+      <div className="browse-layout">
+        <div className="wheel-box">
+          <div className="wheel-head">
+            <span>GENRE</span>
+            <strong>{search ? `Search: “${search}”` : genre}</strong>
+            <em>{filtered.length} {filtered.length === 1 ? 'title' : 'titles'}</em>
+          </div>
+          <OptionWheel
+            items={wheelGenres}
+            defaultSelected={0}
+            textColor="#8a8a9a"
+            activeColor="#ffffff"
+            side="left"
+            fontSize={isMobile ? 1.05 : 1.3}
+            spacing={1.55}
+            curve={0.75}
+            tilt={4.5}
+            blur={0.6}
+            fade={0.12}
+            minOpacity={0.24}
+            smoothing={220}
+            inset={32}
+            loop={false}
+            draggable
+            onChange={(_index, item) => setGenre(item)}
+          />
+        </div>
+        <div className="grid">
+          {filtered.length === 0 && (
+            <p className="empty">No titles match “{search}”. Try another genre or a different search.</p>
+          )}
+          {filtered.map(item => (
+            <article
+              key={item.id}
+              className="card"
+              onClick={() => openTitle(item)}
+              onMouseEnter={() => setHovered(item.id)}
+              onMouseLeave={() => setHovered(current => (current === item.id ? null : current))}
+            >
+              <div className="card-img">
+                <img src={item.src} alt={item.alt} loading="lazy" />
+                {settings.previews && !settings.lite && hovered === item.id && (
+                  <video
+                    className="card-preview is-on"
+                    src={item.previewUrl}
+                    poster={item.src}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="card-age" title={`Rated ${item.maturity}+`}>{item.maturity}+</span>
+                <button
+                  type="button"
+                  className="card-dl-btn"
+                  data-on={library.downloads[item.id] ? true : undefined}
+                  aria-label={library.downloads[item.id] ? `Remove download of ${item.title}` : `Download ${item.title}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleDownload(item);
+                  }}
+                >
+                  {library.downloads[item.id] ? '✓' : '⤓'}
+                </button>
+                <button
+                  type="button"
+                  className="card-list-btn"
+                  data-on={library.has(item.id) || undefined}
+                  aria-label={library.has(item.id) ? `Remove ${item.title} from My List` : `Add ${item.title} to My List`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleListItem(item);
+                  }}
+                >
+                  {library.has(item.id) ? '✓' : '+'}
+                </button>
+              </div>
+              <div className="card-body">
+                <h3>{item.title}</h3>
+                <p className="card-meta">{item.year} · {item.genre} · {item.duration} · {item.quality}</p>
+                <p className="card-rating">{item.rating}</p>
+                <button className="btn btn-red btn-sm">▶ Play</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────────── PLANS ──────────────────────────── */
+function PlansTab({ tier, choosePlan, settings, t }) {
+  const cardStyle = { width: '100%', maxWidth: 320, height: 420 };
+  return (
+    <section className="plans">
+      {!settings.lite && (
+        <div className="plans-bg">
+          <Threads color="#ffffff" accentColor="#e50914" lineCount={70} thickness={0.6} amplitude={1.4} speed={0.5} opacity={0.35} enableMouseInteraction />
+        </div>
+      )}
+      <div className="section-head center">
+        <p className="eyebrow">{t('plans.eyebrow')}</p>
+        <h2>{t('plans.title')}</h2>
+        <p>{t('plans.sub')}</p>
+      </div>
+      <div className="plans-row">
+        <PixelCard variant="default" shape="square" gap={6} pixelSize={2.4} speed={28} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
+          <div className="plan-card">
+            <span className="plan-tag">FREE</span>
+            <h3>Free</h3>
+            <p className="price">R0<span>/mo</span></p>
+            <ul><li>720p HD</li><li>Ads before &amp; during</li><li>Phone &amp; tablet</li><li>1 device</li></ul>
+            <button className={`btn ${tier === 'free' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('free', { jump: false })}>
+              {tier === 'free' ? 'Current Plan' : 'Choose Free'}
+            </button>
+          </div>
+        </PixelCard>
+
+        <PixelCard variant="blue" shape="circle" gap={7} pixelSize={2.4} speed={22} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
+          <div className="plan-card">
+            <span className="plan-tag">STANDARD</span>
+            <h3>Standard</h3>
+            <p className="price">R109<span>/mo</span></p>
+            <ul><li>1080p Full HD</li><li>Ad-free</li><li>Phone, tablet, TV</li><li>2 devices</li></ul>
+            <button className={`btn ${tier === 'standard' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('standard', { jump: false })}>
+              {tier === 'standard' ? 'Current Plan' : 'Choose Standard'}
+            </button>
+          </div>
+        </PixelCard>
+
+        <PixelCard variant="pink" shape="diamond" gap={6} pixelSize={2.4} speed={70} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
+          <div className="plan-card">
+            <span className="plan-tag">PREMIUM</span>
+            <h3>Premium</h3>
+            <p className="price">R189<span>/mo</span></p>
+            <ul><li>4K Ultra HD + HDR</li><li>Ad-free</li><li>All devices</li><li>4 devices</li></ul>
+            <button className={`btn ${tier === 'premium' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('premium', { jump: false })}>
+              {tier === 'premium' ? 'Current Plan' : 'Choose Premium'}
+            </button>
+          </div>
+        </PixelCard>
+      </div>
+      <p className="plans-note">
+        Every plan updates <strong>SubscriptionContext</strong> — the nav badge, the player's ad gate and quality cap follow along.
+      </p>
+    </section>
+  );
+}
+
+/* ─────────────────────────── PROFILES ─────────────────────────── */
+function ProfilesTab({ chooseProfile, settings, t, activeProfileHandle }) {
+  return (
+    <section className="profiles">
+      {!settings.lite && (
+        <div className="profiles-bg">
+          <HoloMosaic color="#0b0b0f" metalColor="#e8ebf1" spectrum="cool" tileSize={1.4} gap={0.06} intensity={0.9} speed={0.3} opacity={0.32} />
+        </div>
+      )}
+      <div className="section-head center">
+        <p className="eyebrow">{t('profiles.eyebrow')}</p>
+        <h2>{t('profiles.title')}</h2>
+        <p>{t('profiles.sub')}</p>
+      </div>
+      <div className="profiles-row">
+        {PROFILES.map(p => (
+          <div key={p.handle} className="profile-slot" data-active={activeProfileHandle === p.handle || undefined}>
+            <ProfileCard
+              name={p.name}
+              title={p.title}
+              handle={p.handle}
+              status={p.pin ? 'PIN protected' : p.kids ? 'Kids profile' : p.status}
+              statusColor={p.pin ? '#eab308' : p.kids ? '#22c55e' : p.statusColor}
+              contactText={activeProfileHandle === p.handle ? 'Watching' : 'Watch'}
+              avatarUrl={p.avatarUrl}
+              miniAvatarUrl={p.miniAvatarUrl}
+              theme="dark"
+              radius={16}
+              holo={0.8}
+              glare={0.5}
+              onContactClick={() => chooseProfile(p)}
+            />
+            <div className="profile-slot__meta">
+              {p.kids && <span className="pill pill--kids">KIDS</span>}
+              {p.pin && <span className="pill">🔒 PIN</span>}
+              {activeProfileHandle === p.handle && <span className="pill pill--on">ACTIVE</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* ───────────────────────────── LIVE ───────────────────────────── */
+function LiveTab({ openTitle, isMobile, settings, t }) {
+  return (
+    <section className="live-tab">
+      <div className="live-tab__bg">
+        {settings.lite ? (
+          <div className="live-lite" aria-hidden="true" />
+        ) : (
+        <FaultyTerminal
+          tint="#A7EF9E"
+          glyphs="blocks"
+          scale={1.7}
+          digitSize={1.12}
+          timeScale={0.55}
+          noiseAmp={1.3}
+          brightness={1.08}
+          glow={0.8}
+          persistence={0.65}
+          mouseStrength={0.7}
+          mouseGlow={0.8}
+          curvature={0.1}
+          vignette={0.2}
+          clickEffect="glitch"
+        />
+        )}
+      </div>
+
+      <div className="live-tab__body">
+        <div className="live-tab__card">
+          <p className="eyebrow">{t('live.eyebrow')}</p>
+          <h2>{t('live.title')}</h2>
+          <p>{t('live.sub')}</p>
+          <div className="hero-cta">
+            <button className="btn btn-red" onClick={() => openTitle(CATALOG[2])}>▶ Watch Live Now</button>
+            <button className="btn btn-ghost" onClick={() => openTitle(CATALOG[8])}>Channel guide</button>
+          </div>
+        </div>
+
+        <div className="live-tab__strip">
+          <div className="onair">
+            <span className="onair__dot" aria-hidden="true" />
+            on air
+          </div>
+          <div className="live-stat">
+            <Counter value={12840} fontSize={isMobile ? 19 : 26} fontWeight={800} />
+            <span className="live-stat__label">viewers</span>
+          </div>
+          <div className="live-stat">
+            <Counter value={99.9} decimals={1} fontSize={isMobile ? 19 : 26} fontWeight={800} suffix="%" />
+            <span className="live-stat__label">uptime</span>
+          </div>
+          <div className="live-stat">
+            <Counter value={6} fontSize={isMobile ? 19 : 26} fontWeight={800} />
+            <span className="live-stat__label">channels</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function App() {
+  return (
+    <SettingsProvider>
+      <LibraryProvider>
+        <NotificationsProvider>
+          <SubscriptionProvider>
+            <Shell />
+          </SubscriptionProvider>
+        </NotificationsProvider>
+      </LibraryProvider>
+    </SettingsProvider>
+  );
+}

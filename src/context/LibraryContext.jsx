@@ -1,0 +1,200 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+
+const STORAGE_KEY = 'streamflix.library.v1';
+const CHANNEL = 'streamflix-library';
+
+const EMPTY = { list: [], progress: {}, updated: {}, downloads: {} };
+
+const LibraryContext = createContext(null);
+
+function load() {
+  if (typeof window === 'undefined') return EMPTY;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return EMPTY;
+    const parsed = JSON.parse(raw);
+    return {
+      list: Array.isArray(parsed.list) ? parsed.list : [],
+      progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
+      updated: parsed.updated && typeof parsed.updated === 'object' ? parsed.updated : {},
+      downloads: parsed.downloads && typeof parsed.downloads === 'object' ? parsed.downloads : {},
+    };
+  } catch (error) {
+    return EMPTY;
+  }
+}
+
+export function LibraryProvider({ children }) {
+  const [state, setState] = useState(load);
+  const channelRef = useRef(null);
+  const remoteRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      /* ignore */
+    }
+    if (remoteRef.current) {
+      remoteRef.current = false;
+      return;
+    }
+    channelRef.current?.postMessage({ type: 'library', value: state });
+  }, [state]);
+
+  // keep My List and watch progress in sync across tabs
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined;
+    const channel = new BroadcastChannel(CHANNEL);
+    channelRef.current = channel;
+    channel.onmessage = (event) => {
+      if (event.data?.type !== 'library' || !event.data.value) return;
+      remoteRef.current = true;
+      setState(current => ({ ...current, ...event.data.value }));
+    };
+    return () => {
+      channelRef.current = null;
+      channel.close();
+    };
+  }, []);
+
+  const toggle = useCallback((id) => {
+    setState(current => {
+      const listed = current.list.includes(id);
+      return {
+        ...current,
+        list: listed ? current.list.filter(x => x !== id) : [...current.list, id],
+        updated: { ...current.updated, [id]: Date.now() },
+      };
+    });
+  }, []);
+
+  const has = useCallback((id) => state.list.includes(id), [state.list]);
+
+  const setProgress = useCallback((id, ratio) => {
+    if (!id) return;
+    setState(current => {
+      const next = { ...current.progress };
+      if (!ratio || ratio < 0.01) delete next[id];
+      else next[id] = Math.min(1, ratio);
+      return { ...current, progress: next, updated: { ...current.updated, [id]: Date.now() } };
+    });
+  }, []);
+
+  const clearProgress = useCallback(() => {
+    setState(current => ({ ...current, progress: {} }));
+  }, []);
+
+  const clearList = useCallback(() => {
+    setState(current => ({ ...current, list: [] }));
+  }, []);
+
+  const clearAll = useCallback(() => setState(EMPTY), []);
+
+  /* ── downloads (simulated transfer, real state machine) ───────── */
+  const startDownload = useCallback((id, quality = '1080p') => {
+    if (!id) return;
+    setState(current => {
+      const existing = current.downloads[id];
+      if (existing && existing.state !== 'cancelled') return current;
+      return {
+        ...current,
+        downloads: {
+          ...current.downloads,
+          [id]: { pct: 0, state: 'downloading', quality, startedAt: Date.now() },
+        },
+      };
+    });
+  }, []);
+
+  const pauseDownload = useCallback((id) => {
+    setState(current => {
+      const item = current.downloads[id];
+      if (!item || item.state !== 'downloading') return current;
+      return { ...current, downloads: { ...current.downloads, [id]: { ...item, state: 'paused' } } };
+    });
+  }, []);
+
+  const resumeDownload = useCallback((id) => {
+    setState(current => {
+      const item = current.downloads[id];
+      if (!item || item.state !== 'paused') return current;
+      return { ...current, downloads: { ...current.downloads, [id]: { ...item, state: 'downloading' } } };
+    });
+  }, []);
+
+  const removeDownload = useCallback((id) => {
+    setState(current => {
+      const next = { ...current.downloads };
+      delete next[id];
+      return { ...current, downloads: next };
+    });
+  }, []);
+
+  const clearDownloads = useCallback(() => {
+    setState(current => ({ ...current, downloads: {} }));
+  }, []);
+
+  // advance every in-flight transfer twice a second
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setState(current => {
+        const entries = Object.entries(current.downloads);
+        if (!entries.some(([, d]) => d.state === 'downloading')) return current;
+        const next = { ...current.downloads };
+        entries.forEach(([id, download]) => {
+          if (download.state !== 'downloading') return;
+          const pct = Math.min(100, download.pct + 3 + Math.random() * 7);
+          next[id] = { ...download, pct, state: pct >= 100 ? 'ready' : 'downloading' };
+        });
+        return { ...current, downloads: next };
+      });
+    }, 550);
+    return () => clearInterval(timer);
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      list: state.list,
+      progress: state.progress,
+      updated: state.updated,
+      downloads: state.downloads,
+      count: state.list.length,
+      downloadCount: Object.keys(state.downloads).length,
+      readyCount: Object.values(state.downloads).filter(d => d.state === 'ready').length,
+      toggle,
+      has,
+      setProgress,
+      clearProgress,
+      clearList,
+      clearAll,
+      startDownload,
+      pauseDownload,
+      resumeDownload,
+      removeDownload,
+      clearDownloads,
+    }),
+    [
+      state,
+      toggle,
+      has,
+      setProgress,
+      clearProgress,
+      clearList,
+      clearAll,
+      startDownload,
+      pauseDownload,
+      resumeDownload,
+      removeDownload,
+      clearDownloads,
+    ]
+  );
+
+  return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
+}
+
+export const useLibrary = () => {
+  const ctx = useContext(LibraryContext);
+  if (!ctx) throw new Error('useLibrary must be used inside LibraryProvider');
+  return ctx;
+};

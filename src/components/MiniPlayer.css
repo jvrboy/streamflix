@@ -1,0 +1,97 @@
+.mini {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 85;
+  width: 320px;
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(14, 14, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.95);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  animation: mini-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes mini-in {
+  from { transform: translateY(18px) scale(0.97); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.mini__video {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  cursor: pointer;
+  align-self: center;
+}
+.mini__video video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mini__expand {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font-size: 15px;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0; transition: opacity 180ms ease;
+}
+.mini__video:hover .mini__expand { opacity: 1; }
+
+.mini__body {
+  min-width: 0;
+  padding: 10px 12px;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+}
+.mini__body strong {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 58px;
+}
+.mini__body em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}
+.mini__bar {
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  margin-top: 2px;
+}
+.mini__bar i { display: block; height: 100%; background: var(--accent); }
+
+.mini__actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+}
+.mini__actions button {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 9px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.mini__actions button:hover { background: var(--accent); border-color: transparent; }
+
+@media (max-width: 900px) {
+  .mini { bottom: 92px; right: 12px; left: 12px; width: auto; grid-template-columns: 110px 1fr; }
+}
+
+@media (max-width: 460px) {
+  .mini__body strong { font-size: 11.5px; }
+}

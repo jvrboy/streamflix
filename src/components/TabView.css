@@ -1,0 +1,132 @@
+.tab-view {
+  display: block;
+  outline: none;
+  view-transition-name: tabpanel;
+}
+
+/* ── fallback animation (browsers without View Transitions) ───── */
+.tab-view:not([data-vt]) {
+  animation: tab-in 340ms cubic-bezier(0.2, 1, 0.25, 1) both;
+}
+
+.tab-view:not([data-vt])[data-dir='back'] {
+  animation-name: tab-in-back;
+}
+
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0) scale(0.994);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes tab-in-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0) scale(0.994);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+/* ── native view transitions ──────────────────────────────────── */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(tabpanel) {
+  animation: vt-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(tabpanel) {
+  animation: vt-in 340ms cubic-bezier(0.2, 1, 0.25, 1) both;
+}
+
+html[data-tab-dir='back']::view-transition-old(tabpanel) {
+  animation-name: vt-out-back;
+}
+
+html[data-tab-dir='back']::view-transition-new(tabpanel) {
+  animation-name: vt-in-back;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0) scale(0.995);
+    filter: blur(5px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.994);
+    filter: blur(7px);
+  }
+}
+
+@keyframes vt-out-back {
+  to {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0) scale(0.995);
+    filter: blur(5px);
+  }
+}
+
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.994);
+    filter: blur(7px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-view:not([data-vt]) { animation: none; }
+  ::view-transition-old(tabpanel),
+  ::view-transition-new(tabpanel) { animation: none; }
+}
+
+
+/* ── transition styles (Settings → Experimental) ───────────────── */
+html[data-transition='fade'] ::view-transition-old(tabpanel) {
+  animation: vt-fade-out 320ms ease both;
+}
+html[data-transition='fade'] ::view-transition-new(tabpanel) {
+  animation: vt-fade-in 380ms ease both;
+}
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+
+html[data-transition='zoom'] ::view-transition-old(tabpanel) {
+  animation: vt-zoom-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+html[data-transition='zoom'] ::view-transition-new(tabpanel) {
+  animation: vt-zoom-in 380ms cubic-bezier(0.2, 1, 0.25, 1) both;
+}
+@keyframes vt-zoom-out { to { opacity: 0; transform: scale(1.04); } }
+@keyframes vt-zoom-in { from { opacity: 0; transform: scale(0.96); } }
+
+html[data-transition='none'] ::view-transition-old(tabpanel),
+html[data-transition='none'] ::view-transition-new(tabpanel) {
+  animation: none;
+}
+html[data-transition='none'] .tab-view:not([data-vt]) { animation: none; }
+
+html[data-transition='fade'] .tab-view:not([data-vt]) { animation-name: tab-fade-in; }
+html[data-transition='zoom'] .tab-view:not([data-vt]) { animation-name: tab-zoom-in; }
+@keyframes tab-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tab-zoom-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }

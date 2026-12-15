@@ -1,0 +1,163 @@
+.cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 96px 16px 24px;
+  background: rgba(5, 5, 8, 0.68);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+  animation: cmdk-fade 180ms ease both;
+}
+
+.cmdk {
+  width: min(620px, 100%);
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(18, 18, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  animation: cmdk-rise 260ms cubic-bezier(0.2, 1.1, 0.3, 1) both;
+}
+
+.cmdk__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cmdk__prompt {
+  color: #e50914;
+  font-weight: 900;
+  font-size: 18px;
+}
+
+.cmdk__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+
+.cmdk__input::placeholder { color: rgba(255, 255, 255, 0.42); }
+
+.cmdk__esc,
+.cmdk kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cmdk__list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  max-height: min(56vh, 420px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%);
+}
+
+.cmdk__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.cmdk__item[data-active] {
+  background: rgba(255, 255, 255, 0.09);
+  transform: translateX(2px);
+}
+
+.cmdk__glyph {
+  width: 26px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.cmdk__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cmdk__text strong { font-size: 14px; font-weight: 650; }
+.cmdk__text em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk__badge {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.cmdk__badge[data-kind='current'] { background: rgba(34, 197, 94, 0.16); color: #6ee7a2; }
+.cmdk__badge[data-kind='plan'] { background: rgba(229, 9, 20, 0.18); color: #ff8a91; }
+.cmdk__badge[data-kind='title'] { background: rgba(125, 211, 252, 0.14); color: #9adcff; }
+
+.cmdk__empty {
+  padding: 18px 14px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
+
+.cmdk__foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.cmdk__foot span { display: inline-flex; align-items: center; gap: 4px; }
+.cmdk__hint { margin-left: auto; }
+
+@keyframes cmdk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cmdk-rise {
+  from { opacity: 0; transform: translateY(-12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 620px) {
+  .cmdk-backdrop { padding: 64px 10px 10px; }
+  .cmdk__foot .cmdk__hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmdk-backdrop, .cmdk { animation: none; }
+}

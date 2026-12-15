@@ -1,0 +1,80 @@
+.pmenu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 80;
+  width: 288px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--surface, #101014);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+  animation: pmenu-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top right;
+}
+@keyframes pmenu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.pmenu__title {
+  margin: 4px 8px 8px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.45;
+}
+
+.pmenu__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.pmenu__row:hover { background: rgba(255, 255, 255, 0.07); }
+.pmenu__row[data-active] { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.16); }
+
+.pmenu__row img {
+  width: 34px; height: 34px; border-radius: 50%; object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.pmenu__text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pmenu__text strong { font-size: 13px; font-weight: 650; }
+.pmenu__text em { font-size: 10.5px; font-style: normal; opacity: 0.5; }
+
+.pmenu__tag {
+  font-size: 8.5px; font-weight: 900; letter-spacing: 0.1em;
+  padding: 3px 5px; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.85);
+}
+.pmenu__tag--kids { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.pmenu__tick { font-size: 12px; color: var(--accent); }
+
+.pmenu__manage {
+  width: 100%;
+  margin-top: 6px;
+  padding: 9px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  opacity: 0.7;
+  cursor: pointer;
+  text-align: left;
+}
+.pmenu__manage:hover { opacity: 1; }
+
+@media (max-width: 620px) {
+  .pmenu { width: 260px; right: -6px; }
+}

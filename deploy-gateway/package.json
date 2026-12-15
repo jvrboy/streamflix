@@ -1,0 +1,1 @@
+{"name":"streamflix-gateway","private":true,"version":"2.3.0","scripts":{"build":"mkdir -p dist && cp index.html dist/index.html"}}

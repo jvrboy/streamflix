@@ -1,0 +1,338 @@
+# StreamFlix
+
+A Netflix-style streaming app for desktop and mobile — hero carousel, genre browsing, subscription
+tiers with free-tier ads, profiles, live TV, downloads, kids mode and a settings system that actually
+persists. Built with **React + Vite** and all nine **React Bits** components.
+
+```
+npm install
+npm run dev      # http://localhost:5173
+npm run build    # production bundle in dist/
+```
+
+![Tab bar](./docs/nav-bar.png)
+
+---
+
+## What's in the app
+
+| Section | What it does | React Bits component |
+|---|---|---|
+| Hero | Draggable, WebGL lens-bent poster row. Auto-plays the intro "rise" animation, click a card to open the player. | `FlexCarousel` (`preset="liquid"`, `intro="rise"`, `focusOnClick`, `captions`) |
+| Hero background | Animated holographic tile wall behind the headline. | `HoloMosaic` |
+| Stats strip | 15,000 titles / 190 countries / 270M members / 98% rolling digits | `Counter` |
+| Browse by genre | Scroll/drag wheel on the left filters the poster grid instantly. | `OptionWheel` |
+| "Look closer." panel | Liquid glass lens over a poster that bends the headline and follows your cursor. | `FluidGlass` |
+| Plans | Free / Standard / Premium cards with pixel-particle surfaces. Clicking a card **switches the plan live**. | `PixelCard` |
+| Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
+| Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
+| Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Player | Custom-control video player: resume, speed, quality, captions, PiP, sleep timer, pre-roll + mid-roll ads on Free. | — |
+
+Screenshots of every section live in [`docs/`](./docs).
+
+---
+
+## Navigation system
+
+Five tabs (`Home · Browse · Plans · Profiles · Live`) share one model in `src/navigation/`.
+
+| Piece | File | What it does |
+|---|---|---|
+| Tab model | `navigation/tabs.js` | One array drives the nav, the dock, the palette and the keyboard map (glyph, hint, key `1–5`). |
+| Router | `navigation/useTabRouter.js` | Hash routes (`#/home` … `#/live`), View Transitions with a 380 ms skip budget, a 900 ms safety release, queued intents, per-tab scroll restore, and `replace: true` history sync so back/forward stay clean. |
+| Nav bar | `components/BrainNav.jsx` | Gooey SVG-filter pill bar with a morphing indicator, roving tabindex, `variant="top"` (header) and `variant="bottom"` (mobile dock). |
+| Palette | `components/CommandPalette.jsx` | `⌘K` / `Ctrl+K` / `/` — fuzzy search over tabs, commands, plans and titles; arrows + Enter. |
+| Panel | `components/TabView.jsx` | `role="tabpanel"`, direction-aware View Transition, keyframe fallback, pointer-swipe to change tab. |
+
+**Shortcuts:** `1`–`5` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘,` / `?` settings · `Esc` closes ·
+swipe on touch · optional vim keys `h`/`l` (tab) and `j`/`k` (scroll). Bare-key shortcuts are
+suppressed while a dialog (PIN pad, player, drawer) is open.
+
+| Home | Browse | Plans |
+|---|---|---|
+| ![Home](./docs/tab-home.png) | ![Browse](./docs/tab-browse.png) | ![Plans](./docs/tab-plans.png) |
+
+| Profiles | Live | Command palette |
+|---|---|---|
+| ![Profiles](./docs/tab-profiles.png) | ![Live](./docs/tab-live.png) | ![Palette](./docs/command-palette.png) |
+
+---
+
+## Settings
+
+`⌘,`, the gear button or `?` opens the drawer. Everything persists to `localStorage`
+(`streamflix.settings.v1`), broadcasts to other tabs and is mirrored onto `<html data-theme data-motion
+data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
+
+| Group | Settings |
+|---|---|
+| Appearance | **Theme** (Midnight · Neon · Cinema · Mono), **accent** (red · violet · cyan · phosphor), **motion** (full / calm / off — off disables View Transitions), **density**, **text size** (90 / 100 / 112 %), **high contrast**, **solid surfaces** |
+| Language & region | **English · isiZulu · Afrikaans**, **open on** last tab vs. Home |
+| Playback | autoplay next, skip intros, quality cap, speed (0.75×–1.5×), **sleep timer** (off / 15 / 30 / 45 min), **audio track** (EN / ZU / AF), audio description, subtitles + caption size |
+| Content | **maturity limit** (All / 13+ / 16+ / 18+), **kids mode** (hard ceiling at 13+), hover previews |
+| Downloads | quality (720p / 1080p / 4K), **Wi-Fi only**, storage + clear |
+| Keyboard | single-key shortcuts on/off, **vim keys** |
+| Performance | **Lite mode** — drops every WebGL backdrop and caps quality at 720p |
+| Notifications | new releases, recommendations, plan changes, undo toasts |
+| Experimental | **page transition** (slide / fade / zoom / off), mini player on close, PIN for adult profiles |
+| Advanced | **live diagnostics** (fps, GPU, canvases, DPR, storage, network) and **export / import settings JSON** |
+| Your data | clear watch history, empty My List, reset settings, release notes |
+
+![Settings](./docs/settings.png)
+
+| Accessibility | Keyboard | Advanced + diagnostics |
+|---|---|---|
+| ![Accessibility](./docs/settings-accessibility.png) | ![Keyboard](./docs/settings-keyboard.png) | ![Advanced](./docs/settings-advanced.png) |
+
+| Content | Playback | Themes + accent |
+|---|---|---|
+| ![Content](./docs/settings-content.png) | ![Playback](./docs/settings-playback.png) | ![Theme](./docs/settings-theme.png) |
+
+### Languages
+
+`src/i18n/strings.js` carries English, isiZulu and Afrikaans for the nav, hero, section headings,
+search placeholder and live panel.
+
+![isiZulu](./docs/language-zulu.png)
+
+### Accessibility
+
+Text size scales the content area, high contrast lifts every muted label and doubles the focus ring,
+solid surfaces removes translucency and blur everywhere.
+
+![Large text + high contrast](./docs/text-large-contrast.png)
+
+### Cross-tab sync
+
+Both providers open a `BroadcastChannel` (`streamflix-settings`, `streamflix-library`), so a theme,
+language or My List change lands in every open tab immediately — with an echo guard.
+
+---
+
+## My List & Continue Watching
+
+`LibraryContext` keeps the saved ids and a `0–1` progress ratio per title (written every two seconds
+by the player). Every poster has a **+ / ✓** button, Home grows **Continue watching** and **My List**
+shelves with progress bars, the player resumes where you stopped, and removals offer **Undo**.
+
+![My List](./docs/my-list.png)
+
+---
+
+## Downloads & offline
+
+Every poster carries a **⤓** button. Downloads run a real state machine
+(`downloading → paused → ready`) with simulated transfer progress, per-title quality, a header badge
+and a drawer with pause / resume / delete / "remove all".
+
+* completed items become **Play offline** entries and show a green ✓ on the poster
+* the player reports `Offline copy` in its meta line and a `⤓ offline` chip
+* quality, Wi-Fi-only and clearing live in **Settings → Downloads**
+
+![Downloads](./docs/downloads-panel.png)
+
+---
+
+## Kids mode & maturity
+
+Each title has a rating (`7+ / 13+ / 16+ / 18+`, derived from genre). Two settings gate the app:
+**Maturity limit** (All / 13+ / 16+ / 18+) and **Kids mode** (hard ceiling at 13+, wins over the limit).
+Both filter the Browse grid, the palette catalogue, the hero carousel and the shelves; every poster
+shows its rating pill. Kids mode takes the grid from 12 titles to 6.
+
+| Kids mode | Poster grid |
+|---|---|
+| ![Kids mode](./docs/kids-mode.png) | ![Grid](./docs/downloads-browse.png) |
+
+---
+
+## Activity feed
+
+Download-started, download-complete and plan-change events go to `NotificationsContext` (persisted,
+capped at 40). The header bell carries an unread badge; opening the Activity tab shows the feed and
+clears the badge.
+
+![Activity](./docs/activity-feed.png)
+
+---
+
+## Profiles & PIN
+
+The avatar in the header opens a profile switcher (avatars, tier chips, KIDS/PIN tags, active tick).
+Three profiles ship:
+
+| Profile | Tier | Gate |
+|---|---|---|
+| Thandi M. | Premium 4K | 4-digit PIN (`1234`) |
+| Sipho K. | Standard 1080p | none |
+| Kids Zone | Free 720p | flips **kids mode** + 13+ ceiling automatically |
+
+The PIN pad accepts keyboard digits or taps, shakes on a wrong code, unlocks for the session and can
+be turned off in **Settings → Experimental**.
+
+| Switcher | PIN gate | Kids profile |
+|---|---|---|
+| ![Switcher](./docs/profile-menu.png) | ![PIN](./docs/pin-gate.png) | ![Kids](./docs/profile-kids.png) |
+
+---
+
+## Mini player
+
+Hit **▁ Minimize** in the player and playback continues in a 320 px corner window that survives tab
+changes — play/pause, live progress, expand back to the full player (resuming where it left off) or
+close. Controlled by **Settings → Experimental → Mini player on close**.
+
+![Mini player](./docs/mini-player.png)
+
+---
+
+## Page transitions
+
+**Settings → Experimental** swaps the View Transition style: `slide` (default), `fade`, `zoom` or off.
+The choice is a `data-transition` attribute on `<html>` and drives the `::view-transition-*`
+pseudo-element animations, so it applies to the native API and the keyframe fallback alike.
+
+![Experimental](./docs/settings-experimental.png)
+
+---
+
+## Player
+
+* custom transport bar — play/pause, `m:ss / m:ss`, accent-filled seek, quality, speed, audio track,
+  PiP, fullscreen
+* keyboard: `Space` play/pause · `←/→` ±10s · `F` fullscreen · `M` mute · `P` picture-in-picture
+* resume from saved progress, auto-skip intro, captions in three sizes, sleep timer
+* free tier: pre-roll + one mid-roll at 50%, skippable after 5 s
+* autoplay next with an "up next" card; local demo clips (`public/media/`) so playback works offline
+
+![Player](./docs/player-controls.png)
+
+---
+
+## Subscription + ads model
+
+`src/context/SubscriptionContext.jsx` is the single source of truth:
+
+```js
+tier        // 'free' | 'standard' | 'premium'
+showAds     // tier === 'free'
+maxQuality  // 720p | 1080p | 4K
+setTier     // switches plan from anywhere
+profile     // active profile name
+```
+
+Everything reacts to it: nav badge, plan cards, profile cards, and `StreamingPlayer` (the ad gate and
+the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/data/catalog.js`.
+
+---
+
+## Release notes
+
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.3.0**) and the changelog. The header chip
+opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
+
+![What's new](./docs/whats-new.png)
+
+---
+
+## Lite mode
+
+One switch removes the WebGL surfaces and swaps in static fallbacks — canvases drop to `0`, downloads
+and previews keep working.
+
+![Lite mode](./docs/lite-mode.png)
+
+---
+
+## Files
+
+```
+streamflix/
+├── index.html
+├── vite.config.js               # host 0.0.0.0:5173, allowedHosts: true (previews/tunnels)
+├── public/
+│   ├── posters/p1..p12.jpg      # local posters
+│   ├── avatars/a1..a3.jpg
+│   └── media/clip-1..4.mp4      # local demo clips + ad.mp4 (ffmpeg Ken Burns)
+└── src/
+    ├── main.jsx
+    ├── App.jsx                  # tab shell, five sections, player modal, panels
+    ├── index.css                # theme tokens, layout, cards, player, responsive rules
+    ├── navigation/
+    │   ├── tabs.js
+    │   └── useTabRouter.js
+    ├── i18n/strings.js          # en / zu / af + useT()
+    ├── context/
+    │   ├── SubscriptionContext.jsx  # tier, ads, quality cap, profile
+    │   ├── SettingsContext.jsx      # preferences + theme tokens + cross-tab sync
+    │   ├── LibraryContext.jsx       # My List, progress, downloads
+    │   └── NotificationsContext.jsx # activity feed
+    ├── data/
+    │   ├── catalog.js           # CATALOG, FEATURED, GENRES, PROFILES, ratings, allowsTitle()
+    │   └── changelog.js
+    └── components/
+        ├── FlexCarousel · OptionWheel · FluidGlass · ProfileCard · PixelCard
+        ├── Counter · HoloMosaic · Threads · FaultyTerminal
+        ├── BrainNav.jsx + .css      # gooey nav / mobile dock
+        ├── CommandPalette.jsx + .css
+        ├── SettingsPanel.jsx + .css # settings drawer
+        ├── ActivityPanel.jsx + .css # downloads + activity drawer
+        ├── ProfileMenu.jsx + .css   # header profile switcher
+        ├── PinPad.jsx + .css        # 4-digit PIN gate
+        ├── MiniPlayer.jsx + .css    # persistent corner player
+        ├── Diagnostics.jsx          # live fps / GPU / storage readout
+        ├── WhatsNew.jsx + .css      # release notes modal
+        ├── TabView.jsx + .css       # transitioned tabpanel + swipe
+        └── StreamingPlayer.jsx      # ad-gated player with custom controls
+```
+
+Component sources are the React Bits files as supplied; only the surrounding props were tuned.
+Extra dependencies: `ogl` (WebGL2) and `@hugeicons/*` (`ProfileCard`).
+
+---
+
+## Deploying
+
+Vercel-ready out of the box: `vercel.json` sets the Vite preset, `npm run build` as the build command,
+`dist` as the output directory and immutable caching for `/assets`, `/media`, `/posters`, `/avatars`.
+
+```bash
+npm run build
+npx vercel deploy --prod
+```
+
+Routing is hash-based (`/#/browse`), so no SPA rewrites are needed and every deep link survives a
+refresh. There are no environment variables — all state lives in `localStorage`. See
+[DEPLOY.md](./DEPLOY.md) for the live project details, the drag-and-drop path and the deployment
+protection note.
+
+---
+
+## Responsive behaviour
+
+* ≥ 1180px — full header: nav, search, downloads, activity, settings, tier badge, version chip.
+* ≤ 1180px — version chip, then search, then the tier badge collapse; nav padding tightens at 1100px
+  so longer (isiZulu / Afrikaans) labels never overflow.
+* ≤ 900px — nav becomes a floating bottom dock, single-column sections, Live clears the dock.
+* ≤ 620px — logo + palette + gear + badge in the header, 2-up poster grid, compact ad overlay.
+
+Verified at 1440×950, 1280, 1024, 960, 920 and 390×844 with no console errors or horizontal overflow.
+
+---
+
+## Going to iOS / Android / desktop
+
+This repo is the web build; the same components drop into an Expo app:
+
+1. `npx create-expo-app streamflix --template blank-typescript`, then `npx expo install expo-video react-native-webview`.
+2. Copy `src/components`, `src/context`, `src/data`, `src/i18n` across.
+3. **Web/native split for WebGL** — Metro resolves `.web.tsx` / `.native.tsx`:
+   `FlexCarousel.web.tsx` imports the component directly; `FlexCarousel.native.tsx` starts with
+   `'use dom'` (Expo DOM Components) and forwards `onSelect(index, item)` to the native player.
+   `HoloMosaic`, `FluidGlass`, `Threads`, `FaultyTerminal` and `PixelCard` wrap the same way — keep
+   one WebGL context alive at a time on low-end Android (Lite mode already models this).
+4. **Player** — swap `<video>` for `expo-video`; keep the same `showAds` gate and download state machine
+   (`expo-file-system` for real offline files).
+5. **Payments** — RevenueCat on mobile, Stripe on web, both writing the same `entitlement` that drives `tier`.
+6. **Desktop** — wrap the Vite build with Tauri or Electron pointing at `dist/`.
