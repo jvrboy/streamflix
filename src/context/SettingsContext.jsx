@@ -62,6 +62,7 @@ export const DEFAULTS = {
   maturityLimit: 'all', // all | 13 | 16 | 18
   kidsMode: false,
   previews: true,
+  ambilight: true,
   personalised: true,
   // downloads
   downloadQuality: '1080p',

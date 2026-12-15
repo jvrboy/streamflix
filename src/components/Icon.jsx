@@ -43,6 +43,8 @@ const PATHS = {
   skipForward: <><path d="M19.4 8.6V4.4" /><path d="M19.4 8.6h-4.2" /><path d="M19.1 8.7a8 8 0 1 0 1.4 4.3" /><path d="m14.2 10.2 2.4 1.9" /><path d="m16.6 12.1-2.4 1.9" /></>,
   pip: <><rect x="2.8" y="4.6" width="18.4" height="14.8" rx="2.4" /><rect x="12.2" y="11.4" width="7" height="6.2" rx="1.4" /></>,
   help: <><circle cx="12" cy="12" r="8.6" /><path d="M9.7 9.4a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2 1-1.2 1.9" /><circle cx="12" cy="16.6" r="1" fill="currentColor" stroke="none" /></>,
+  mic: <><rect x="9.2" y="3.2" width="5.6" height="10.6" rx="2.8" /><path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0" /><path d="M12 17.6V21" /><path d="M9 21h6" /></>,
+  film: <><rect x="2.8" y="5.2" width="18.4" height="13.6" rx="2.2" /><path d="M7.4 5.2v13.6" /><path d="M16.6 5.2v13.6" /><path d="M2.8 9.6h4.6" /><path d="M2.8 14.4h4.6" /><path d="M16.6 9.6h4.6" /><path d="M16.6 14.4h4.6" /></>,
   share: <><circle cx="17.6" cy="5.8" r="2.8" /><circle cx="6.4" cy="12" r="2.8" /><circle cx="17.6" cy="18.2" r="2.8" /><path d="m9 10.7 6.1-3.4" /><path d="m9 13.3 6.1 3.4" /></>,
   bellOff: <><path d="M18 15.6V10a6 6 0 0 0-9.2-5.1" /><path d="M6.2 7.9A6 6 0 0 0 6 10v5.6L4.4 18h13" /><path d="M9.6 21a2.6 2.6 0 0 0 4.8 0" /><path d="m3.4 3.4 17.2 17.2" /></>,
   refresh: <><path d="M19.4 11.4a7.5 7.5 0 1 0-1.6 5.2" /><path d="M19.9 5.6v5.6h-5.6" /></>,

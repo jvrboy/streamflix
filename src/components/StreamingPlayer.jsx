@@ -42,8 +42,9 @@ const SHORTCUTS = [
   ['Esc', 'Exit fullscreen · close panel'],
 ];
 
-export default function StreamingPlayer({ itemId, title, streamUrl, poster, onClose, onMinimize, onUpgrade, onNext }) {
-  const { showAds, tier, maxQuality } = useSubscription();
+export default function StreamingPlayer({ itemId, title, streamUrl, poster, onClose, onMinimize, onUpgrade, onNext, trailer = false, onTrailerEnd }) {
+  const { showAds: planAds, tier, maxQuality } = useSubscription();
+  const showAds = planAds && !trailer; // a trailer never carries an ad
   const settings = useSettings();
   const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
   const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
@@ -417,6 +418,12 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
       setPlayingAd(false);
       return undefined;
     }
+    // a trailer hands control straight back to the title page
+    if (trailer) {
+      setEnded(true);
+      onTrailerEnd?.();
+      return undefined;
+    }
     if (itemId) setProgress(itemId, 1);
     setEnded(true);
     if (autoplay && onNext) {
@@ -514,7 +521,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     >
       <div className="player-head">
         <div>
-          <strong>{title}</strong>
+          <strong>{title}{trailer && <span className="pl-trailer-chip">Trailer</span>}</strong>
           <span className="player-meta">
             {tier.toUpperCase()} · {effectiveQuality}
             {showAds ? ' · Ads on' : ' · Ad-free'}
@@ -553,6 +560,10 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           <button className="btn btn-ghost btn--close" onClick={onClose}><Icon name="close" size={15} /> <span className="btn-label">Close</span></button>
         </div>
       </div>
+
+      {settings.ambilight && !settings.lite && poster && (
+        <div className="pl-ambilight" style={{ backgroundImage: `url(${poster})` }} aria-hidden="true" />
+      )}
 
       <div
         ref={stageRef}

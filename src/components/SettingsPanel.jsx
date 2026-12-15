@@ -279,6 +279,9 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
             <Row title="High contrast" hint="Stronger borders, brighter secondary text.">
               <Switch label="High contrast" checked={s.contrast === 'high'} onChange={v => s.set('contrast', v ? 'high' : 'normal')} />
             </Row>
+            <Row title="Ambient glow" hint="Bleeds the poster's colour behind the player stage.">
+              <Switch label="Ambient glow" checked={s.ambilight} onChange={v => s.set('ambilight', v)} />
+            </Row>
             <Row title="Solid surfaces" hint="Turns off translucency and blur for readability.">
               <Switch label="Solid surfaces" checked={s.solid} onChange={v => s.set('solid', v)} />
             </Row>

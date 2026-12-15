@@ -33,6 +33,42 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
   const [active, setActive] = useState(0);
   const [recent, setRecent] = useState(readRecent);
   const inputRef = useRef(null);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+
+  /* ── voice search (Web Speech API, with a graceful no-mic path) ── */
+  const startVoice = () => {
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      notify?.('Voice search is not supported in this browser');
+      return;
+    }
+    try {
+      const recognition = new Recognition();
+      recognition.lang = 'en-ZA';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = event => {
+        const said = Array.from(event.results).map(result => result[0].transcript).join(' ').trim();
+        if (said) setQuery(said);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        notify?.('Voice search needs microphone access');
+      };
+      recognition.onend = () => setListening(false);
+      recognitionRef.current = recognition;
+      setListening(true);
+      recognition.start();
+    } catch (error) {
+      setListening(false);
+      notify?.('Voice search is unavailable right now');
+    }
+  };
+
+  useEffect(() => () => {
+    try { recognitionRef.current?.stop(); } catch (error) { /* already stopped */ }
+  }, []);
 
   const genres = useMemo(() => ['all', ...Array.from(new Set(catalog.map(item => item.genre)))], [catalog]);
 
@@ -108,7 +144,7 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
         onKeyDown={onKeyDown}
       >
         <div className="search-field">
-          <span aria-hidden="true">⌕</span>
+          <Icon name="search" size={15} />
           <input
             ref={inputRef}
             value={query}
@@ -117,6 +153,16 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
             onChange={(event) => setQuery(event.target.value)}
             onBlur={() => remember(query)}
           />
+          <button
+            type="button"
+            className="search-mic"
+            data-listening={listening || undefined}
+            onClick={startVoice}
+            aria-label={listening ? 'Listening…' : 'Search by voice'}
+            aria-pressed={listening}
+          >
+            <Icon name="mic" size={15} />
+          </button>
           {query && (
             <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">
             <Icon name="close" size={11} />

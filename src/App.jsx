@@ -70,6 +70,7 @@ function Shell() {
   const [genre, setGenre] = useState('All Titles');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
+  const [trailerMode, setTrailerMode] = useState(false);
   const [toast, setToast] = useState(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -764,6 +765,11 @@ function Shell() {
           setCollectionFocus(item);
           setCollectionsOpen(true);
         }}
+        onTrailer={(item) => {
+          setDetail(null);
+          setTrailerMode(true);
+          openTitle(item);
+        }}
         notify={notify}
       />
 
@@ -793,11 +799,23 @@ function Shell() {
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
           <div className="modal modal--player" role="dialog" aria-modal="true" aria-label={selected.title} onClick={e => e.stopPropagation()}>
             <StreamingPlayer
+              trailer={trailerMode}
+              onTrailerEnd={() => {
+                setTrailerMode(false);
+                setDetail(selected);
+                setSelected(null);
+              }}
               itemId={selected.id}
               title={selected.title}
               streamUrl={selected.streamUrl}
               poster={selected.src}
               onClose={() => {
+                if (trailerMode) {
+                  setTrailerMode(false);
+                  setDetail(selected);
+                  setSelected(null);
+                  return;
+                }
                 if (settings.miniOnClose && selected) {
                   setMini({ item: selected });
                   setSelected(null);
@@ -807,6 +825,7 @@ function Shell() {
                 setSelected(null);
               }}
               onMinimize={() => {
+                setTrailerMode(false);
                 setMini({ item: selected });
                 setSelected(null);
               }}
@@ -1055,6 +1074,17 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
 /* ──────────────────────────── BROWSE ──────────────────────────── */
 function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection }) {
   const [hovered, setHovered] = React.useState(null);
+  const [sort, setSort] = React.useState('match');
+  const sorted = React.useMemo(() => {
+    const matchOf = item => Number.parseInt(String(item.rating || '').replace(/\D/g, ''), 10) || 0;
+    const minsOf = item => Number.parseInt(item.duration, 10) || 0;
+    const rows = [...filtered];
+    if (sort === 'new') rows.sort((a, b) => (b.year || 0) - (a.year || 0) || matchOf(b) - matchOf(a));
+    else if (sort === 'az') rows.sort((a, b) => a.title.localeCompare(b.title));
+    else if (sort === 'short') rows.sort((a, b) => minsOf(a) - minsOf(b));
+    else rows.sort((a, b) => matchOf(b) - matchOf(a));
+    return rows;
+  }, [filtered, sort]);
   return (
     <section className="browse">
       <div className="section-head">
@@ -1062,12 +1092,37 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
         <h2>{t('browse.title')}</h2>
         <p>{t('browse.sub')}</p>
       </div>
+
+      <div className="browse-bar">
+        <div className="browse-chips" role="group" aria-label="Filter by genre">
+          {wheelGenres.map(name => (
+            <button
+              key={name}
+              type="button"
+              className="browse-chip"
+              data-on={genre === name || undefined}
+              onClick={() => setGenre(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="browse-sort">
+          <span>Sort</span>
+          <select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort titles">
+            <option value="match">Match</option>
+            <option value="new">Newest</option>
+            <option value="az">A–Z</option>
+            <option value="short">Shortest</option>
+          </select>
+        </div>
+      </div>
       <div className="browse-layout">
         <div className="wheel-box">
           <div className="wheel-head">
             <span>GENRE</span>
             <strong>{search ? `Search: “${search}”` : genre}</strong>
-            <em>{filtered.length} {filtered.length === 1 ? 'title' : 'titles'}</em>
+            <em>{sorted.length} {sorted.length === 1 ? 'title' : 'titles'} · {sort}</em>
           </div>
           <OptionWheel
             items={wheelGenres}
@@ -1090,10 +1145,10 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
           />
         </div>
         <div className="grid">
-          {filtered.length === 0 && (
+          {sorted.length === 0 && (
             <p className="empty">No titles match “{search}”. Try another genre or a different search.</p>
           )}
-          {filtered.map(item => (
+          {sorted.map(item => (
             <article
               key={item.id}
               className="card"

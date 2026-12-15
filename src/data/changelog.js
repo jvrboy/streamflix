@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.14.0';
+export const APP_VERSION = '2.15.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.15.0',
+    date: '15 Dec 2026',
+    title: 'Filters, trailers and ambient light',
+    items: [
+      { icon: '▦', text: 'Browse gained a filter bar: nine genre chips plus a glass sort control (Match · Newest · A–Z · Shortest), all instant.' },
+      { icon: '◐', text: 'Ambient glow: the poster\'s colour now bleeds behind the player stage as a soft 46px blur. New switch in Settings → Appearance.' },
+      { icon: '🎬', text: 'Trailers: every title page has a Trailer action that plays the clip with no ad, a TRAILER badge, then hands you back to the title page when it ends.' },
+      { icon: '🎙', text: 'Voice search in the overlay — Web Speech API with a listening pulse, and a friendly toast when the browser or mic is missing.' },
+      { icon: '◍', text: 'Search field glyph replaced with the real icon set; the clear button and Esc hint stay put.' },
+      { icon: '⇥', text: 'All four land on phones: chips scroll horizontally at 32px tall, the sort control sits beside them, mic is a 34px target.' },
+    ],
+  },
   {
     version: '2.14.0',
     date: '15 Dec 2026',

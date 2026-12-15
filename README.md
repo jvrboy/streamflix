@@ -33,6 +33,9 @@ npm run build    # production bundle in dist/
 | Liquid glass | One glass recipe (frosted fill, hairline edge, specular line, soft shadow) across every button, chip, dock and menu. |
 | Top 10 & Coming soon | Ranked board with outlined numerals, plus premieres with live countdowns and reminders. |
 | Deep links & gestures | Every title is shareable as `#/tab?title=<id>`; the phone player skips, scrubs and sets volume by touch. |
+| Filters & sort | Nine genre chips plus Match / Newest / A–Z / Shortest on Browse, all instant and phone-friendly. |
+| Trailers & glow | Ad-free trailer mode from any title page, and an ambient poster glow behind the player stage. |
+| Voice search | Web Speech API in the search overlay, with a listening pulse and a graceful no-mic path. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
 | Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
@@ -282,6 +285,27 @@ emoji and text glyph that used to stand in for an icon in the chrome is gone.
 | ![Type](./docs/type-home.png) | ![Serif](./docs/type-serif.png) | ![Story](./docs/type-story.png) |
 
 ---
+
+## Filters, trailers and voice search
+
+**Browse filters** — a chip row for `All Titles` plus the eight genres, and a glass `<select>` for
+sort order. Both are local state, so filtering and sorting never touch the network: `filtered`
+(genre + search) is sorted by match percentage, release year, title, or runtime depending on the
+mode, and the count in the wheel header reports the current view.
+
+**Ambient glow** — `settings.ambilight` (Appearance → Ambient glow) paints a blurred copy of the
+poster behind the player stage: `blur(46px) saturate(190%)` at 55% opacity on desktop, 38px/42%
+on phones. It is skipped entirely in Lite mode and in Solid mode.
+
+**Trailers** — the title page's Trailer action sets `trailerMode`, which opens the player with
+`trailer` and therefore with ads disabled (`showAds = planAds && !trailer`). The head shows a red
+TRAILER chip, and `onEnded` calls `onTrailerEnd` so you land back on the title page instead of the
+"Finished" screen.
+
+**Voice search** — the mic in the search overlay constructs `SpeechRecognition` (or
+`webkitSpeechRecognition`), listens with interim results, and writes the transcript into the query
+as you speak. No support, a blocked mic or a failure all end in a toast rather than a dead button,
+and the recogniser is stopped when the overlay unmounts.
 
 ## Top 10, coming soon and gestures
 
