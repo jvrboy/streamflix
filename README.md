@@ -27,6 +27,7 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Title pages | Poster tap opens a sheet with synopsis, cast, actions (play/list/rate/collection/download), resume bar and similar titles. |
 | Collections | Named user lists with add-from-card, rename, per-title remove and delete; header badge + palette entry. |
 | Backup | Settings → App export/import of library, ratings and collections as JSON. |
 | Story | Sixth tab: watch-time minutes, genre mix, 7-day chart, top titles and 8 badges, all computed on-device. |
@@ -249,6 +250,27 @@ rows* toggle and a ratings counter with a clear action.
 
 ---
 
+## Title pages
+
+Tapping a poster (grid, shelf, carousel, search result, Story row or collection chip) opens a
+**title sheet** rather than jumping straight into playback:
+
+* **Hero** with the poster art, genre · year, match %, runtime, maturity badge and quality pill.
+* **Synopsis + cast** — twelve hand-written loglines in `data/catalog.js` (`synopsis`, `cast`).
+* **One action row** — Play/Resume, My List, 👍/👎, Collection (opens the drawer focused on this
+  title) and Download (shows live progress, then “✓ Downloaded”).
+* **Resume bar** when you are partway through, and **“More like this”** — same genre first, then
+  nearest years, so the row always fills.
+* Phone layout is a bottom sheet with full-width actions. `Esc` closes it.
+* Hero/“Play Featured” buttons, the palette, the player’s *up next* and watch-party joins still go
+  straight to playback — the sheet is for browsing, not a toll gate.
+
+| Title sheet | On a phone |
+|---|---|
+| ![Title sheet](./docs/title-sheet.png) | ![Title sheet mobile](./docs/title-sheet-mobile.png) |
+
+---
+
 ## Collections & backups
 
 **Collections** are your own lists, separate from My List:
@@ -358,7 +380,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.8.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.9.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -419,6 +441,7 @@ streamflix/
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe
         ├── StatsTab.jsx + .css      # Story tab: watch stats, genre mix, badges
         ├── CollectionsPanel.jsx + .css # user lists drawer (create, rename, add, delete)
+        ├── TitleSheet.jsx + .css    # pre-play detail sheet (synopsis, cast, actions, similar)
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 

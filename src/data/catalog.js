@@ -29,6 +29,70 @@ export const FEATURED = [
   { src: poster(12), alt: 'Plaster', title: 'Plaster', subtitle: 'Drama · 2025', genre: 'Drama', year: 2025, rating: '92% Match' },
 ];
 
+// Short loglines + cast for the title sheet (hand-written demo copy).
+const COPY = {
+  Iridescence: {
+    synopsis:
+      'A colourist discovers that the faces she restores in old films are quietly rewriting her own memories. Shot entirely through liquid-glass optics.',
+    cast: ['Naledi Mokoena', 'Tobias Rehn', 'Ayanda Zulu'],
+  },
+  'White Room': {
+    synopsis:
+      'Two strangers wake in a gallery with no doors and one instruction: describe what you see. Every answer repaints the room.',
+    cast: ['Lerato Dube', 'Johan van Wyk', 'Mia Ferreira'],
+  },
+  'Liquid Metal': {
+    synopsis:
+      'A courier in a chrome city has ninety minutes to deliver a package that keeps changing shape — and everyone wants it.',
+    cast: ['Sipho Nkosi', 'Karin Blom', 'Diego Salas'],
+  },
+  'Clay Study': {
+    synopsis:
+      'A sculptor loses her sight mid-commission and starts working from memory, discovering a face she never meant to make.',
+    cast: ['Thandi Mahlangu', 'Pieter Kruger', 'Nia Adams'],
+  },
+  'Low Tops': {
+    synopsis:
+      'Four sneaker obsessives share one storage unit, one dream and absolutely no budget. A comedy about getting by with style.',
+    cast: ['Kabelo Motaung', 'Zanele Khumalo', 'Ryan Petersen'],
+  },
+  Brim: {
+    synopsis:
+      'A night-shift security guard notices the same hat in every camera feed — three seconds before each crime.',
+    cast: ['Marius Coetzee', 'Refilwe Sithole', 'Anja Botha'],
+  },
+  'Three Forms': {
+    synopsis:
+      'An animated triptych about a shape that keeps trying to become a person, told in three hand-painted movements.',
+    cast: ['Voices: Nomsa Radebe', 'Eli Winter'],
+  },
+  Automaton: {
+    synopsis:
+      'The last maintenance engineer in a decommissioned factory teaches a broken automation to want something before the power runs out.',
+    cast: ['Tshepo Mnguni', 'Ilse Marais', 'Owen Dube'],
+  },
+  Obsidian: {
+    synopsis:
+      'A volcanologist drilling into a dormant flow hears something breathing beneath the basalt. It has been waiting for the drill.',
+    cast: ['Lindiwe Ndlovu', 'Andre Fourie', 'Kai September'],
+  },
+  Poise: {
+    synopsis:
+      'A ballerina and a welder practise for the same role in a film neither of them will ever see.',
+    cast: ['Bianca Rossi', 'Sibusiso Mahlaba', 'Tumi Jacobs'],
+  },
+  Fins: {
+    synopsis:
+      'A freediver takes one last job mapping a flooded diamond mine — and finds the water is not empty.',
+    cast: ['Grant Bezuidenhout', 'Nomvula Khoza', 'Alex Mbeki'],
+  },
+  Plaster: {
+    synopsis:
+      'Renovating her late mother\'s house, a nurse peels back wallpaper and finds a decade of letters addressed to her.',
+    cast: ['Palesa Sebola', 'Hendrik van der Merwe', 'Cara Naidoo'],
+  },
+};
+
 const MATURITY_BY_GENRE = {
   Horror: '18',
   Thriller: '18',
@@ -57,6 +121,8 @@ export const CATALOG = FEATURED.map((item, i) => ({
   maturity: MATURITY_BY_GENRE[item.genre] || '13',
   streamUrl: SAMPLE_VIDEOS[i % SAMPLE_VIDEOS.length],
   previewUrl: SAMPLE_VIDEOS[i % SAMPLE_VIDEOS.length],
+  synopsis: COPY[item.title]?.synopsis || item.subtitle,
+  cast: COPY[item.title]?.cast || [],
 }));
 
 /** Kids mode locks the ceiling to 13+; otherwise the user's maturity limit applies. */

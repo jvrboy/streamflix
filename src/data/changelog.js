@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.9.0',
+    date: '15 Dec 2026',
+    title: 'Title pages: everything before you press play',
+    items: [
+      { icon: '▤', text: 'Tapping any poster now opens a title sheet instead of jumping straight into playback.' },
+      { icon: '✎', text: 'Every title gained a written synopsis and a cast line — twelve new pieces of copy.' },
+      { icon: '▶', text: 'One row of actions: Play/Resume, My List, 👍/👎, Collection and Download — all live.' },
+      { icon: '◫', text: 'A resume bar shows how far you got, and “More like this” sits under the synopsis.' },
+      { icon: '📱', text: 'On phones the sheet is a bottom sheet with full-width actions and a drag-friendly close.' },
+      { icon: '⌨', text: 'Esc closes it, and the hero Play buttons still go straight to the player when you want speed.' },
+    ],
+  },
   {
     version: '2.8.0',
     date: '15 Dec 2026',

@@ -27,6 +27,7 @@ import PartyPanel from './components/PartyPanel';
 import SearchOverlay from './components/SearchOverlay';
 import StatsTab from './components/StatsTab';
 import CollectionsPanel from './components/CollectionsPanel';
+import TitleSheet from './components/TitleSheet';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
@@ -49,6 +50,7 @@ function Shell() {
   const [partyOpen, setPartyOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [detail, setDetail] = useState(null);
   const [collectionFocus, setCollectionFocus] = useState(null);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
@@ -202,6 +204,10 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const openDetail = useCallback((item) => {
+    if (item) setDetail(item);
+  }, []);
+
   const openTitle = useCallback((item) => {
     const found = CATALOG.find(c => c.title === item.title) || CATALOG[0];
     setMini(null);
@@ -294,6 +300,7 @@ function Shell() {
     search,
     filtered,
     openTitle,
+    openDetail,
     choosePlan,
     chooseProfile,
     profile,
@@ -666,10 +673,26 @@ function Shell() {
         onClose={() => setSearchOpen(false)}
         catalog={visibleCatalog}
         initialQuery={search}
-        onOpen={openTitle}
+        onOpen={openDetail}
         ratings={library.ratings}
         onRate={library.rate}
         library={library}
+        notify={notify}
+      />
+
+      <TitleSheet
+        item={detail}
+        catalog={visibleCatalog}
+        onClose={() => setDetail(null)}
+        onPlay={(item) => {
+          setDetail(null);
+          openTitle(item);
+        }}
+        onCollection={(item) => {
+          setDetail(null);
+          setCollectionFocus(item);
+          setCollectionsOpen(true);
+        }}
         notify={notify}
       />
 
@@ -681,7 +704,7 @@ function Shell() {
         }}
         catalog={visibleCatalog}
         focusTitle={collectionFocus}
-        onOpen={openTitle}
+        onOpen={openDetail}
       />
 
       <PartyPanel open={partyOpen} onClose={() => setPartyOpen(false)} notify={notify} />
@@ -751,7 +774,7 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify }) {
   const likedGenres = (() => {
     const scores = {};
     Object.entries(library.ratings || {}).forEach(([id, value]) => {
@@ -803,7 +826,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
           {settings.lite ? (
             <div className="lite-row">
               {featured.map(item => (
-                <button key={item.id || item.title} type="button" className="lite-card" onClick={() => openTitle(item)}>
+                <button key={item.id || item.title} type="button" className="lite-card" onClick={() => openDetail(item)}>
                   <img src={item.src} alt={item.alt} loading="lazy" />
                   <span>{item.title}</span>
                 </button>
@@ -821,7 +844,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
             squeeze={0.2}
             focusOnClick
             captions
-            onSelect={(_i, item) => openTitle(item)}
+            onSelect={(_i, item) => openDetail(item)}
           />
           )}
         </div>
@@ -841,7 +864,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
               title="For you"
               hint={`because you liked ${likedGenres.slice(0, 2).join(' · ')}`}
               items={forYou}
-              onOpen={openTitle}
+              onOpen={openDetail}
             />
           )}
           {continuing.length > 0 && (
@@ -850,7 +873,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
               hint={`${continuing.length} in progress`}
               items={continuing}
               progress={library.progress}
-              onOpen={openTitle}
+              onOpen={openDetail}
             />
           )}
           {listed.length > 0 && (
@@ -858,7 +881,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
               title="My List"
               hint={`${library.count} saved`}
               items={listed}
-              onOpen={openTitle}
+              onOpen={openDetail}
               onRemove={toggleListItem}
             />
           )}
@@ -871,7 +894,7 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
           <h2>Look closer.</h2>
           <p>Our liquid-glass hero bends light in real time. Move your cursor — the glass follows. Click it to morph shapes.</p>
           <div className="hero-cta">
-            <button className="btn btn-red" onClick={() => openTitle(catalog[7] || catalog[0])}>Watch Automaton</button>
+            <button className="btn btn-red" onClick={() => openDetail(catalog[7] || catalog[0])}>Watch Automaton</button>
             <button className="btn btn-ghost" onClick={() => go('browse')}>Browse all →</button>
           </div>
           <p className="tiny-note">
@@ -951,7 +974,7 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
 }
 
 /* ──────────────────────────── BROWSE ──────────────────────────── */
-function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection }) {
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection }) {
   const [hovered, setHovered] = React.useState(null);
   return (
     <section className="browse">
@@ -995,7 +1018,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
             <article
               key={item.id}
               className="card"
-              onClick={() => openTitle(item)}
+              onClick={() => openDetail(item)}
               onMouseEnter={() => setHovered(item.id)}
               onMouseLeave={() => setHovered(current => (current === item.id ? null : current))}
             >
@@ -1217,7 +1240,7 @@ function LiveTab({ openTitle, isMobile, settings, t }) {
           <p>{t('live.sub')}</p>
           <div className="hero-cta">
             <button className="btn btn-red" onClick={() => openTitle(CATALOG[2])}>▶ Watch Live Now</button>
-            <button className="btn btn-ghost" onClick={() => openTitle(CATALOG[8])}>Channel guide</button>
+            <button className="btn btn-ghost" onClick={() => openDetail(CATALOG[8])}>Channel guide</button>
           </div>
         </div>
 
