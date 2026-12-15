@@ -456,7 +456,7 @@ img { display: block; max-width: 100%; }
   .topbar .brain-nav--top { display: none; }
   .app { padding-bottom: 96px; }
   .browse-layout { grid-template-columns: 1fr; }
-  .wheel-box { height: 380px; }
+  .wheel-box { height: 320px; }
   .promo { grid-template-columns: 1fr; }
   .plans-row { grid-template-columns: 1fr; }
   .stats { grid-template-columns: repeat(2, 1fr); }

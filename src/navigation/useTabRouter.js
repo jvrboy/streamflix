@@ -22,7 +22,8 @@ export function useTabRouter(tabs, { startPage = 'resume', singleKey = true, vim
   const ids = tabs.map(t => t.id);
   const readHash = () => {
     if (typeof window === 'undefined') return ids[0];
-    const raw = window.location.hash.replace(/^#\/?/, '');
+    // strip any query string so shareable links like #/browse?title=p1 still route
+    const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
     if (ids.includes(raw)) return raw;
     if (startPage === 'resume') {
       try {

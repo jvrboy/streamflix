@@ -18,6 +18,9 @@ import { SubscriptionProvider, useSubscription } from './context/SubscriptionCon
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
+import TopTen, { rankTopTen } from './components/TopTen';
+import ComingSoon from './components/ComingSoon';
+import { countdown } from './data/comingSoon';
 import SettingsPanel from './components/SettingsPanel';
 import ActivityPanel from './components/ActivityPanel';
 import ProfileMenu from './components/ProfileMenu';
@@ -223,6 +226,34 @@ function Shell() {
     setSelected(found);
   }, []);
 
+  // shareable deep links: #/<tab>?title=<id> opens that title's sheet on load
+  useEffect(() => {
+    const apply = () => {
+      const match = window.location.hash.match(/[?&]title=([\w-]+)/);
+      if (!match) return;
+      const item = CATALOG.find(entry => entry.id === match[1]);
+      if (!item) return;
+      setMini(null);
+      setDetail(item);
+    };
+    apply();
+    window.addEventListener('hashchange', apply);
+    return () => window.removeEventListener('hashchange', apply);
+  }, []);
+
+  const remind = useCallback((row, on) => {
+    notify(on ? `Reminder set for ${row.title}` : `Reminder removed for ${row.title}`);
+    if (on) {
+      notifications.push(
+        `Reminder: ${row.title}`,
+        `${row.tag} · ${countdown(row.release)}. We'll nudge you here when it lands.`,
+        'bell'
+      );
+    }
+  }, [notify, notifications]);
+
+  const topTen = useMemo(() => rankTopTen(CATALOG, 10), []);
+
   // a finished transfer becomes a toast + a feed entry
   const previousDownloads = useRef({});
   useEffect(() => {
@@ -335,6 +366,8 @@ function Shell() {
     notify,
     credit,
     surpriseMe,
+    topTen,
+    remind,
     onRedeem: (months) => {
       setCredit(current => {
         const next = current + months * 189;
@@ -812,7 +845,7 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe, topTen, remind }) {
   const likedGenres = (() => {
     const scores = {};
     Object.entries(library.ratings || {}).forEach(([id, value]) => {
@@ -899,6 +932,8 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
         <div className="stat"><Counter value={98} fontSize={34} fontWeight={800} suffix="%" /><span className="stat-label">Satisfaction</span></div>
       </section>
 
+      <TopTen items={topTen} onOpen={openDetail} />
+
       {(continuing.length > 0 || listed.length > 0 || forYou.length > 0) && (
         <section className="shelves">
           {forYou.length > 0 && (
@@ -929,6 +964,8 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
           )}
         </section>
       )}
+
+      <ComingSoon catalog={catalog} onOpen={openDetail} onRemind={remind} />
 
       <section className="promo">
         <div className="promo-text">

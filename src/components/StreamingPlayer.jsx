@@ -83,6 +83,8 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const idleTimer = useRef(0);
   const toastTimer = useRef(0);
   const lastTap = useRef(0);
+  const gesture = useRef(null);
+  const [hud, setHud] = useState(null);
 
   const savedRatio = itemId ? progress[itemId] || 0 : 0;
   const activeSource = playingAd ? AD_VIDEO : streamUrl;
@@ -239,6 +241,95 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     if (next > 0 && muted) settings.set('muted', false);
     flash(`Volume ${Math.round(next * 100)}%`);
   }, [flash, muted, settings]);
+
+  /* ── touch gestures (phones) ────────────────────────────────────
+       double-tap left / right : ±10s
+       horizontal drag         : scrub, with a live time bubble
+       vertical drag           : volume on the right half
+     The transport bar, ad card, menus and the end screen opt out. */
+  const GESTURE_OPTOUT = '.pl-ctrls, .ad-overlay, .pl-bigplay, .pl-keys, .pl-menu, .pl-error, .pl-end, .pl-spinner';
+
+  const showHud = useCallback((payload) => {
+    setHud(payload);
+    window.clearTimeout(showHud.timer);
+    showHud.timer = window.setTimeout(() => setHud(null), 900);
+  }, []);
+
+  const onStagePointerDown = useCallback((event) => {
+    if (event.button > 0) return;
+    if (event.target.closest?.(GESTURE_OPTOUT)) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    gesture.current = {
+      id: event.pointerId,
+      x0: event.clientX,
+      y0: event.clientY,
+      at: Date.now(),
+      rect,
+      mode: null,
+      look: null,
+      volume0: muted ? 0 : volume,
+      time0: videoRef.current?.currentTime || 0,
+      duration: videoRef.current?.duration || 0,
+    };
+    bumpControls();
+  }, [bumpControls, muted, volume]);
+
+  const onStagePointerMove = useCallback((event) => {
+    const g = gesture.current;
+    if (!g || g.id !== event.pointerId) return;
+    const dx = event.clientX - g.x0;
+    const dy = event.clientY - g.y0;
+    if (!g.mode) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
+      const rightSide = g.x0 - g.rect.left > g.rect.width * 0.55;
+      g.mode = Math.abs(dx) > Math.abs(dy) ? 'seek' : rightSide ? 'volume' : 'none';
+      if (g.mode !== 'none') event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+    if (g.mode === 'seek') {
+      const span = g.duration || 120;
+      const target = Math.max(0, Math.min(span - 0.2, g.time0 + (dx / g.rect.width) * span));
+      g.look = target;
+      showHud({ kind: 'seek', value: target, delta: target - g.time0 });
+    }
+    if (g.mode === 'volume') {
+      const next = Math.max(0, Math.min(1, g.volume0 - dy / (g.rect.height * 0.7)));
+      g.look = next;
+      showHud({ kind: 'volume', value: next });
+    }
+  }, [showHud]);
+
+  const onStagePointerUp = useCallback((event) => {
+    const g = gesture.current;
+    if (!g || g.id !== event.pointerId) return;
+    gesture.current = null;
+    const quick = Date.now() - g.at < 280;
+    const still = Math.abs(event.clientX - g.x0) < 12 && Math.abs(event.clientY - g.y0) < 12;
+
+    if (g.mode === 'seek' && Number.isFinite(g.look)) {
+      seekTo(g.look);
+      flash(`${fmt(g.look)} / ${fmt(g.duration)}`);
+      return;
+    }
+    if (g.mode === 'volume' && Number.isFinite(g.look)) {
+      setVolume(g.look);
+      return;
+    }
+    if (g.mode || !quick || !still) return;
+
+    // double tap: skip forward on the right half, back on the left
+    const now = Date.now();
+    const rightSide = event.clientX - g.rect.left > g.rect.width * 0.5;
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      // the HUD is the feedback here — skip the toast so they don't stack
+      const video = videoRef.current;
+      const delta = rightSide ? skipSeconds : -skipSeconds;
+      if (video) seekTo((video.currentTime || 0) + delta);
+      showHud({ kind: 'skip', value: delta });
+      return;
+    }
+    lastTap.current = now;
+  }, [flash, seekBy, seekTo, setVolume, showHud, skipSeconds]);
 
   const toggleMute = useCallback(() => {
     settings.set('muted', !muted);
@@ -470,6 +561,10 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         data-ad={playingAd || undefined}
         data-fs={fullscreen || pseudoFs || undefined}
         onPointerMove={bumpControls}
+        onPointerDown={onStagePointerDown}
+        onPointerMoveCapture={onStagePointerMove}
+        onPointerUp={onStagePointerUp}
+        onPointerCancel={() => { gesture.current = null; }}
         onMouseLeave={() => { if (playing) setIdle(true); }}
       >
         <video
@@ -529,6 +624,30 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         )}
 
         {toast && <div className="pl-toast">{toast}</div>}
+
+        {hud && (
+          <div className="pl-hud" data-kind={hud.kind} role="status" aria-live="polite">
+            {hud.kind === 'seek' && (
+              <>
+                <Icon name="skipForward" size={18} />
+                <strong>{fmt(hud.value)}</strong>
+                <em>{hud.delta >= 0 ? '+' : ''}{Math.round(hud.delta)}s</em>
+              </>
+            )}
+            {hud.kind === 'volume' && (
+              <>
+                <Icon name={hud.value === 0 ? 'volumeOff' : 'volume'} size={18} />
+                <strong>{Math.round(hud.value * 100)}%</strong>
+              </>
+            )}
+            {hud.kind === 'skip' && (
+              <>
+                <Icon name={hud.value > 0 ? 'skipForward' : 'skipBack'} size={18} />
+                <strong>{Math.abs(hud.value)}s</strong>
+              </>
+            )}
+          </div>
+        )}
 
         {settings.partyReactions && party.reactions.length > 0 && (
           <div className="pl-reactions" aria-live="polite">

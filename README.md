@@ -31,6 +31,8 @@ npm run build    # production bundle in dist/
 | Brand | Supplied S-mark artwork drives the header lockup, splash, app icons and favicon. |
 | Small screens | Audited 320→1024px on every tab; phone-fullscreen player, one-line transport, touch copy. |
 | Liquid glass | One glass recipe (frosted fill, hairline edge, specular line, soft shadow) across every button, chip, dock and menu. |
+| Top 10 & Coming soon | Ranked board with outlined numerals, plus premieres with live countdowns and reminders. |
+| Deep links & gestures | Every title is shareable as `#/tab?title=<id>`; the phone player skips, scrubs and sets volume by touch. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
 | Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
@@ -280,6 +282,35 @@ emoji and text glyph that used to stand in for an icon in the chrome is gone.
 | ![Type](./docs/type-home.png) | ![Serif](./docs/type-serif.png) | ![Story](./docs/type-story.png) |
 
 ---
+
+## Top 10, coming soon and gestures
+
+**Top 10** — `src/components/TopTen.jsx` scores the catalogue on match percentage and release
+year, then renders a horizontally scrolling board of big outlined numerals (`-webkit-text-stroke`)
+beside each poster. The ranking is deterministic, so the board is identical on every device.
+
+**Coming soon** — `src/data/comingSoon.js` holds four premieres with fixed ISO dates;
+`countdown()` renders `in 4d 19h` / `in 3h 12m` / `in 8m` and a single 60-second interval keeps
+every chip fresh. **Remind me** writes `streamflix.reminders.v1`, listens for `storage` events so
+other tabs follow, and pushes an entry through `NotificationsContext` — which is why the bell
+badge increments the moment you tap it.
+
+**Deep links** — the tab router strips any query string, so `#/browse?title=title-3` lands on
+Browse *and* opens that title's sheet. The sheet's **Share** action builds the same URL and hands
+it to `navigator.share` when available, otherwise copies it to the clipboard.
+
+**Player gestures** (touch) — on `.pl-stage`:
+
+| Gesture | Result |
+| --- | --- |
+| Double-tap right half | skip forward by your skip-seconds setting, HUD shows `10s` |
+| Double-tap left half | skip back |
+| Horizontal drag | scrub with a live target-time bubble |
+| Vertical drag, right half | volume, with a percentage HUD |
+| Tap on the transport bar / ad card / menus | opted out — those keep their native behaviour |
+
+A 12px dead zone and a 280ms tap window keep gestures from firing during normal taps, and the
+whole layer is skipped while an ad owns the stage.
 
 ## Liquid glass
 

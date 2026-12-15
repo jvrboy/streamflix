@@ -1,6 +1,20 @@
-export const APP_VERSION = '2.13.0';
+export const APP_VERSION = '2.14.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.14.0',
+    date: '15 Dec 2026',
+    title: 'Touch, links and a Top 10',
+    items: [
+      { icon: '◉', text: 'Top 10 in South Africa today: a ranked board with big outlined numerals, scored on match percentage then release year.' },
+      { icon: '⏱', text: 'Coming soon slate with live countdowns (d/h/m) — four premieres, each with a one-tap Remind me.' },
+      { icon: '⌁', text: 'Reminders persist on the device, sync across tabs and drop an entry into the activity feed, so the bell badge reacts.' },
+      { icon: '⇥', text: 'Shareable deep links: every title is #/tab?title=<id>. A Share action uses the native sheet, or copies the link.' },
+      { icon: '👆', text: 'Player gestures on touch: double-tap left/right to skip ±10s, drag sideways to scrub, drag the right side for volume.' },
+      { icon: '◐', text: 'A glass HUD shows the live target time, the skip amount or the volume percentage while your finger is down.' },
+      { icon: '▦', text: 'Browse wheel tightens to 320px on phones so the poster grid starts one scroll earlier.' },
+    ],
+  },
   {
     version: '2.13.0',
     date: '15 Dec 2026',

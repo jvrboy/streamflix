@@ -112,6 +112,28 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
                 <Icon name={direction === 'up' ? 'thumbsUp' : 'thumbsDown'} size={15} />
               </button>
             ))}
+            <button
+              type="button"
+              className="btn btn-ghost sheet__share"
+              onClick={async () => {
+                const base = window.location.pathname + (window.location.hash.split('?')[0] || '#/browse');
+                const url = `${window.location.origin}${base}?title=${item.id}`;
+                const payload = { title: item.title, text: `${item.title} on StreamFlix`, url };
+                try {
+                  if (navigator.share) {
+                    await navigator.share(payload);
+                    return;
+                  }
+                  await navigator.clipboard.writeText(url);
+                  notify?.('Link copied — open it anywhere');
+                } catch (error) {
+                  notify?.('Could not share this device');
+                }
+              }}
+              aria-label={`Share ${item.title}`}
+            >
+              <Icon name="share" size={15} /> Share
+            </button>
             <button type="button" className="btn btn-ghost" onClick={() => onCollection(item)}>
               <Icon name="collections" size={15} /> {inCollections.length ? `In ${inCollections.length}` : 'Collection'}
             </button>
