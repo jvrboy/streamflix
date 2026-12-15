@@ -30,6 +30,7 @@ npm run build    # production bundle in dist/
 | Type & icons | Self-hosted Inter + Space Grotesk + Instrument Serif, switchable display face, and a 40-glyph inline SVG icon set. |
 | Brand | Supplied S-mark artwork drives the header lockup, splash, app icons and favicon. |
 | Small screens | Audited 320→1024px on every tab; phone-fullscreen player, one-line transport, touch copy. |
+| Liquid glass | One glass recipe (frosted fill, hairline edge, specular line, soft shadow) across every button, chip, dock and menu. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
 | Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
@@ -279,6 +280,35 @@ emoji and text glyph that used to stand in for an icon in the chrome is gone.
 | ![Type](./docs/type-home.png) | ![Serif](./docs/type-serif.png) | ![Story](./docs/type-story.png) |
 
 ---
+
+## Liquid glass
+
+Every piece of chrome that floats above the page shares one recipe, defined once in
+`src/index.css` and applied by class — no per-component guesswork:
+
+```css
+--glass-fill:   linear-gradient(180deg, rgba(255,255,255,.13), rgba(255,255,255,.035));
+--glass-edge:   rgba(255,255,255,.17);
+--glass-blur:   blur(20px) saturate(170%);
+--glass-inner:  inset 0 1px 0 rgba(255,255,255,.30), inset 0 -1px 0 rgba(255,255,255,.045);
+--glass-drop:   0 14px 30px -20px rgba(0,0,0,.92);
+```
+
+* **Surfaces** — header pills, icon buttons, search field, secondary buttons, chips, the ad
+  card, player menus, toasts, the command palette and the mini player.
+* **Hover** — the hairline edge brightens and a diagonal highlight sweeps across the button
+  (`::after`, 520ms). Reduced-motion users get none of it.
+* **Accent buttons** stay solid red so hierarchy survives the glass, but take a gloss and an
+  accent-coloured glow.
+* **The dock** is the deepest glass in the app — 26px blur / 190% saturation — with a
+  rounded capsule that wraps the active tab rather than the old circle that clipped labels.
+* **Lite mode** (`[data-solid='true']`) strips the blur and gradients back to flat fills.
+
+Button geometry is audited too: a script walks every `button`, `[role=tab]` and `input` on
+all six tabs and every overlay at 320 / 360 / 390px wide, then reports any pair whose boxes
+intersect by more than 3px and anything under 28px. Current state: **0 overlaps, nothing
+outside the viewport**, and every touch target ≥ 32px (header 34px, logo tile 40px, dock
+tabs 50px tall).
 
 ## Brand
 

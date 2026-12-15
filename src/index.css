@@ -465,8 +465,11 @@ img { display: block; max-width: 100%; }
   .logo { font-size: 19px; }
   /* wordmark hidden, so the mark sits in a small app-icon tile */
   .logo {
-    padding: 4px 6px;
-    border-radius: 9px;
+    padding: 6px 7px;
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    border-radius: 10px;
     background: rgba(229, 9, 20, 0.10);
     border: 1px solid rgba(229, 9, 20, 0.22);
   }
@@ -987,11 +990,11 @@ img { display: block; max-width: 100%; }
   .logo__mark { height: 24px; }
   .topbar-inner { gap: 8px; padding: 9px 12px; }
   .topbar-right { gap: 6px; }
-  .topbar-right .icon-btn { width: 31px; height: 31px; }
+  .topbar-right .icon-btn { width: 34px; height: 34px; }
   .profile-wrap { width: 30px; height: 30px; }
 }
 @media (max-width: 400px) {
-  .topbar-right .icon-btn { width: 29px; height: 29px; }
+  .topbar-right .icon-btn { width: 34px; height: 34px; }
   .topbar-right { gap: 5px; }
   .collections-btn { display: none; }
 }
@@ -1027,3 +1030,186 @@ img { display: block; max-width: 100%; }
   .plan-card { gap: 6px; }
   .plans-row > * { max-height: none !important; }
 }
+
+
+/* ══ LIQUID GLASS ══════════════════════════════════════════════════
+   One recipe for every piece of chrome that floats above the page:
+   frosted fill, hairline edge, top specular line, soft drop shadow.
+   Content cards keep their own surfaces; this is the UI furniture.
+   ────────────────────────────────────────────────────────────────── */
+:root {
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.055) 55%, rgba(255, 255, 255, 0.035) 100%);
+  --glass-fill-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --glass-edge: rgba(255, 255, 255, 0.17);
+  --glass-edge-hover: rgba(255, 255, 255, 0.34);
+  --glass-blur: blur(20px) saturate(170%);
+  --glass-drop: 0 14px 30px -20px rgba(0, 0, 0, 0.92);
+  --glass-inner: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(255, 255, 255, 0.045);
+  --glass-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* the shared recipe */
+.icon-btn,
+.btn-ghost,
+.search,
+.pp-chip,
+.tier-badge,
+.pl-btn,
+.pl-seekwrap,
+.card-rate button,
+.search-row__rate button,
+.sheet__close,
+.col-icon,
+.brain-nav,
+.topbar,
+.ad-overlay,
+.pl-menu,
+.pl-keys,
+.pl-toast,
+.party-chip,
+.mm__bar,
+.mini-player {
+  background-image: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-drop), var(--glass-inner);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  transition: background-color 220ms var(--glass-ease), border-color 220ms var(--glass-ease),
+              box-shadow 220ms var(--glass-ease), transform 220ms var(--glass-ease);
+}
+
+/* lighter glass for wide surfaces so text keeps its contrast */
+.brain-nav,
+.topbar,
+.ad-overlay,
+.pl-keys,
+.pl-menu {
+  background-image: var(--glass-fill-soft);
+}
+
+/* hover / focus: the edge catches the light */
+.icon-btn:hover,
+.btn-ghost:hover,
+.brain-nav:hover,
+.card-rate button:hover,
+.search-row__rate button:hover,
+.sheet__close:hover,
+.col-icon:hover {
+  border-color: var(--glass-edge-hover);
+  box-shadow: var(--glass-drop), inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.icon-btn,
+.btn-ghost,
+.pl-btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+/* the dock keeps its own fixed placement — never inherit the recipe's relative */
+.brain-nav--bottom { position: fixed; }
+
+/* the moving highlight: a soft diagonal band that only shows on hover */
+.icon-btn::after,
+.btn-ghost::after,
+.pl-btn::after {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%);
+  opacity: 0;
+  transform: translateX(-26%);
+  transition: opacity 260ms var(--glass-ease), transform 520ms var(--glass-ease);
+}
+.icon-btn:hover::after,
+.btn-ghost:hover::after,
+.pl-btn:hover::after { opacity: 1; transform: translateX(26%); }
+
+/* accent buttons get a gloss too, but stay solid for hierarchy */
+.btn-red {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.04) 46%, rgba(0, 0, 0, 0.12));
+  background-color: var(--accent);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 26px -16px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.btn-red:hover { box-shadow: 0 16px 34px -16px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.55); }
+
+/* the dock: the most "liquid" surface in the app */
+.brain-nav--bottom {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05) 62%, rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 -6px 30px -18px rgba(0, 0, 0, 0.9), 0 18px 40px -26px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(26px) saturate(190%);
+}
+
+/* the floating header on phones reads as a glass bar */
+@media (max-width: 900px) {
+  .topbar {
+    background-image: linear-gradient(180deg, rgba(16, 16, 20, 0.78), rgba(11, 11, 15, 0.62));
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    backdrop-filter: blur(22px) saturate(150%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: 0 10px 30px -24px rgba(0, 0, 0, 0.95);
+  }
+}
+
+/* modals and sheets are glass on glass */
+.modal,
+.sheet,
+.search-overlay .search-box,
+.settings-panel,
+.col-panel,
+.cmdk__panel {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Lite / solid mode: no transparency anywhere */
+[data-solid='true'] .icon-btn,
+[data-solid='true'] .btn-ghost,
+[data-solid='true'] .search,
+[data-solid='true'] .pp-chip,
+[data-solid='true'] .pl-btn,
+[data-solid='true'] .topbar,
+[data-solid='true'] .brain-nav--bottom {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-image: none;
+}
+
+/* respect reduced motion for the sheen */
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn::after, .btn-ghost::after, .pl-btn::after { transition: none; }
+}
+
+
+/* ── touch targets: nothing smaller than a fingertip ───────────── */
+@media (pointer: coarse) {
+  .card-rate button,
+  .search-row__rate button,
+  .sheet__close,
+  .col-icon { width: 32px; height: 32px; border-radius: 50%; }
+  .pp-chip { min-height: 26px; display: inline-flex; align-items: center; }
+  .pl-btn { min-width: 34px; }
+  .brain-nav__tab { min-height: 44px; }
+  .link { padding: 6px 2px; }
+}
+
+
+/* ── dock pill: a soft capsule, not a circle that cuts the label ── */
+.brain-nav--bottom .brain-nav__pill,
+.brain-nav--bottom .brain-nav__ghost {
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 18px -10px rgba(0, 0, 0, 0.7);
+}
+.brain-nav--bottom .brain-nav__tab {
+  gap: 3px;
+  padding: 9px 4px 9px;
+  line-height: 1.1;
+  justify-content: center;
+}
+.brain-nav--bottom .brain-nav__tab[data-active] { color: #0b0b0f; }
+.brain-nav--bottom .brain-nav__label { font-weight: 700; }

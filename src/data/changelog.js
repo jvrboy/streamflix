@@ -1,6 +1,20 @@
-export const APP_VERSION = '2.12.1';
+export const APP_VERSION = '2.13.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.13.0',
+    date: '15 Dec 2026',
+    title: 'Liquid glass everywhere',
+    items: [
+      { icon: '◐', text: 'One glass recipe now runs through every piece of chrome: frosted fill, hairline edge, top specular line and a soft drop shadow.' },
+      { icon: '✧', text: 'Buttons, chips, the search field, the command palette, the ad card, player menus and the dock all share it — hover makes the edge catch the light.' },
+      { icon: '◉', text: 'The floating dock is the deepest glass in the app: 26px blur, 190% saturation, and a soft capsule that wraps the active tab instead of a stray circle.' },
+      { icon: '⛶', text: 'Accent buttons keep their solid red for hierarchy, but pick up a gloss and an accent-coloured glow.' },
+      { icon: '📱', text: 'Touch targets raised: header buttons 34px, the logo mark a 40px tile, card actions 32px, dock tabs 44px tall.' },
+      { icon: '⇥', text: 'Audited every button on every tab and overlay at 320/360/390: zero overlaps, nothing clipped, nothing outside the viewport.' },
+      { icon: '◍', text: 'Lite mode strips the glass back to solid fills, and reduced-motion drops the moving sheen.' },
+    ],
+  },
   {
     version: '2.12.1',
     date: '15 Dec 2026',
