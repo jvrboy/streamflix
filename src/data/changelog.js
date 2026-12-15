@@ -1,6 +1,21 @@
-export const APP_VERSION = '2.12.0';
+export const APP_VERSION = '2.12.1';
 
 export const CHANGELOG = [
+  {
+    version: '2.12.1',
+    date: '15 Dec 2026',
+    title: 'Fits every screen',
+    items: [
+      { icon: '📱', text: 'A phone-first pass at 320, 360, 390 and 414 wide: nothing overflows, nothing clips, every tab audited.' },
+      { icon: '⛶', text: 'The player goes edge-to-edge on phones — full-bleed stage, safe-area padding, and the transport bar never wraps.' },
+      { icon: '⏱', text: 'Two rarely used controls (PiP, shortcuts) step aside under 720px so nine controls share one line instead of two.' },
+      { icon: '◐', text: 'Player chrome is icon-only under 430px: like, dislike, minimise and close become 32px targets.' },
+      { icon: '▤', text: 'The ad card moved to the top of the stage and compacts on phones, so the CTA never hides under the seek bar.' },
+      { icon: '◉', text: 'Header holds six controls plus the avatar at 320px: wordmark hides, the mark becomes an app-icon tile.' },
+      { icon: '⇥', text: 'Live strip became a grid (4-up, 2-up under 430px); stats, plans and the guide relax on small screens.' },
+      { icon: '✎', text: 'Copy speaks touch on touch devices: "swipe the carousel · tap a card to play".' },
+    ],
+  },
   {
     version: '2.12.0',
     date: '15 Dec 2026',

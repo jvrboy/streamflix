@@ -362,7 +362,7 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-inner">
           <button className="logo" type="button" onClick={() => router.go('home')} aria-label="StreamFlix home">
-            <img className="logo__mark" src="/brand/logo-96.png" alt="" width="22" height="46" />
+            <img className="logo__mark" src="/brand/logo-mark.png" alt="" width="13" height="26" />
             <span className="logo__word">STREAM<i>FLIX</i></span>
           </button>
 
@@ -859,7 +859,8 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
             </button>
           </div>
           <p className="hero-hint">
-            {t('hero.hint')}
+            <span className="only-fine">{t('hero.hint')}</span>
+            <span className="only-coarse">{t('hero.hintTouch')}</span>
             <span className="kbd-only"> · press <kbd>2</kbd>–<kbd>5</kbd> to change tab</span>
           </p>
         </div>

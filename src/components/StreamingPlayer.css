@@ -357,7 +357,38 @@
 .pl-end__row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .pp-chip--dim { opacity: 0.55; }
 
+/* the ad card must never sit under the transport bar */
+.ad-overlay { bottom: auto; top: 12px; }
+
+/* an ad owns the stage — the transport bar would only collide with it */
+.pl-stage[data-ad] .pl-ctrls { display: none; }
+.pl-stage[data-ad] .pl-bigplay { display: none; }
+
+/* skip-10 chips: icon + tiny numeral */
+.pl-skip-num {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  opacity: 0.85;
+}
+.pl-row .pl-btn { position: relative; }
+.pl-bigplay svg { margin-left: 2px; }
+.pl-btn svg { pointer-events: none; }
+
 @media (max-width: 720px) {
+  .ad-overlay {
+    left: 8px; right: 8px; top: 8px;
+    padding: 9px 10px;
+    border-radius: 10px;
+  }
+  .ad-overlay .ad-note { display: none; }
+  .ad-overlay .ad-actions { margin-top: 7px; gap: 6px; flex-wrap: nowrap; }
+  .ad-overlay .ad-actions .btn { flex: 1 1 auto; justify-content: center; font-size: 11.5px; padding: 7px 10px; }
+  .ad-badge { font-size: 9.5px; padding: 3px 7px; }
   .pl-ctrls { padding: 26px 10px 8px; }
   .pl-row { gap: 2px; flex-wrap: wrap; }
   .pl-btn { height: 30px; min-width: 30px; padding: 0 6px; font-size: 11px; }
@@ -367,6 +398,12 @@
   .pl-keys dl > div { grid-template-columns: 84px 1fr; }
   .pl-stage .cc { bottom: 104px; }
   .pl-bigplay { width: 60px; height: 60px; font-size: 19px; }
+  .pl-row { flex-wrap: nowrap; gap: 1px; }
+  .pl-row .pl-btn { min-width: 30px; }
+  .pl-time { font-size: 10px; letter-spacing: -0.01em; }
+  .pl-spacer { min-width: 0; }
+  /* the two least-used controls step aside so nine never wrap to a second line */
+  .pl-row .pl-btn[data-optional] { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

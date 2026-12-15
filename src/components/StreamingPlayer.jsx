@@ -456,10 +456,10 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           )}
           {onMinimize && (
             <button className="btn btn-ghost" onClick={onMinimize} title="Keep playing in the mini player">
-              ▁ Minimize
+              <Icon name="minimize" size={15} /> <span className="btn-label">Minimize</span>
             </button>
           )}
-          <button className="btn btn-ghost" onClick={onClose}>✕ Close</button>
+          <button className="btn btn-ghost btn--close" onClick={onClose}><Icon name="close" size={15} /> <span className="btn-label">Close</span></button>
         </div>
       </div>
 
@@ -467,6 +467,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         ref={stageRef}
         className={`player-box pl-stage ${subtitles && !playingAd ? `cc-${subtitleSize}` : ''}`}
         data-idle={idle || undefined}
+        data-ad={playingAd || undefined}
         data-fs={fullscreen || pseudoFs || undefined}
         onPointerMove={bumpControls}
         onMouseLeave={() => { if (playing) setIdle(true); }}
@@ -478,6 +479,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           poster={poster}
           autoPlay
           playsInline
+          disableRemotePlayback
           className="player-video pl-video"
           onPlay={() => {
             setPlaying(true);
@@ -508,7 +510,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         {/* centre tap ripple feedback + play state */}
         {!playing && !ended && !playingAd && !error && (
           <button type="button" className="pl-bigplay" onClick={togglePlay} aria-label="Play">
-            ▶
+            <Icon name="play" size={22} />
           </button>
         )}
 
@@ -602,7 +604,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
               {nextIn > 0 ? `Up next in ${nextIn}s…` : autoplay && onNext ? 'Up next' : 'Pick something else from Browse.'}
             </span>
             <div className="pl-end__row">
-              <button className="btn btn-ghost btn-sm" onClick={replay}>↺ Replay</button>
+              <button className="btn btn-ghost btn-sm" onClick={replay}><Icon name="refresh" size={14} /> Replay</button>
               {onNext && <button className="btn btn-red btn-sm" onClick={() => { setNextIn(0); onNext(); }}>Play next ▶</button>}
               {nextIn > 0 && (
                 <button className="btn btn-ghost btn-sm" onClick={() => setNextIn(0)}>Cancel</button>
@@ -653,18 +655,18 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
 
           <div className="pl-row">
             <button type="button" className="pl-btn pl-btn--play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
-              {playing ? '❚❚' : '▶'}
+              <Icon name={playing ? 'pause' : 'play'} size={16} />
             </button>
             <button type="button" className="pl-btn" onClick={() => seekBy(-skipSeconds)} aria-label={`Back ${skipSeconds} seconds`}>
-              <span className="pl-skip">↺<i>{skipSeconds}</i></span>
+              <Icon name="skipBack" size={19} /><span className="pl-skip-num">{skipSeconds}</span>
             </button>
             <button type="button" className="pl-btn" onClick={() => seekBy(skipSeconds)} aria-label={`Forward ${skipSeconds} seconds`}>
-              <span className="pl-skip">↻<i>{skipSeconds}</i></span>
+              <Icon name="skipForward" size={19} /><span className="pl-skip-num">{skipSeconds}</span>
             </button>
 
             <div className="pl-vol">
               <button type="button" className="pl-btn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
-                {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
+                <Icon name={muted || volume === 0 ? 'volumeOff' : 'volume'} size={18} />
               </button>
               <input
                 className="pl-vol__slider"
@@ -741,29 +743,30 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
 
             <button
               type="button"
-              className="pl-btn pl-btn--text"
+              className="pl-btn"
               data-on={subtitles || undefined}
               onClick={toggleCaptions}
               aria-label={subtitles ? 'Turn captions off' : 'Turn captions on'}
             >
-              CC
+              <Icon name="captions" size={17} />
             </button>
-            <button type="button" className="pl-btn pl-btn--text" onClick={togglePip} aria-label="Picture-in-picture">PiP</button>
+            <button type="button" className="pl-btn" data-optional="pip" onClick={togglePip} aria-label="Picture-in-picture"><Icon name="pip" size={17} /></button>
             <button
               type="button"
               className="pl-btn pl-btn--text"
+              data-optional="keys"
               onClick={() => setShowKeys(open => !open)}
               aria-label="Player shortcuts"
             >
-              ?
+              <Icon name="help" size={17} />
             </button>
             <button
               type="button"
-              className="pl-btn pl-btn--text"
+              className="pl-btn"
               onClick={toggleFullscreen}
               aria-label={fullscreen || pseudoFs ? 'Exit fullscreen' : 'Enter fullscreen'}
             >
-              {fullscreen || pseudoFs ? '⤡' : '⛶'}
+              <Icon name={fullscreen || pseudoFs ? 'shrink' : 'fullscreen'} size={17} />
             </button>
           </div>
         </div>

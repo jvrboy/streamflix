@@ -29,6 +29,7 @@ npm run build    # production bundle in dist/
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
 | Type & icons | Self-hosted Inter + Space Grotesk + Instrument Serif, switchable display face, and a 40-glyph inline SVG icon set. |
 | Brand | Supplied S-mark artwork drives the header lockup, splash, app icons and favicon. |
+| Small screens | Audited 320→1024px on every tab; phone-fullscreen player, one-line transport, touch copy. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
 | Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
@@ -554,9 +555,21 @@ protection note.
 * ≤ 1180px — version chip, then search, then the tier badge collapse; nav padding tightens at 1100px
   so longer (isiZulu / Afrikaans) labels never overflow.
 * ≤ 900px — nav becomes a floating bottom dock, single-column sections, Live clears the dock.
-* ≤ 620px — logo + palette + gear + badge in the header, 2-up poster grid, compact ad overlay.
+* ≤ 720px — the player takes the whole screen: full-bleed stage, safe-area padding, icon-sized chrome,
+  and two low-traffic controls (PiP, shortcut map) step aside so the transport bar stays on one line.
+* ≤ 620px — the wordmark hides and the brand mark sits in a small app-icon tile, so six controls plus
+  the avatar fit even at 320px; poster grid goes 2-up and the ad card compacts.
+* ≤ 430px — player chrome goes icon-only (like / dislike / minimise / close) and the Live strip is 2-up.
+* Touch pointers — copy switches to "swipe the carousel · tap a card to play" via `pointer: coarse`.
 
-Verified at 1440×950, 1280, 1024, 960, 920 and 390×844 with no console errors or horizontal overflow.
+Audited at **320, 360, 390, 414, 480, 600, 768 and 1024** wide across all six tabs: zero horizontal
+overflow (`scrollWidth === clientWidth` everywhere), zero console errors. The header is right-aligned
+at 308/348/378/402px inside a 320/360/390/414 viewport, and nothing outside a deliberate scroller
+(EPG, carousels, log) pokes past the edge.
+
+| Phone home | Phone browse | Phone player |
+| --- | --- | --- |
+| ![Home at 390px](./docs/mobile-home.png) | ![Browse at 390px](./docs/mobile-browse.png) | ![Player at 390px](./docs/mobile-player.png) |
 
 ---
 
