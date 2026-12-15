@@ -525,3 +525,13 @@
 @media (max-width: 720px) {
   .pl-ambilight { inset: -3% -3% 0; filter: blur(38px) saturate(180%); opacity: 0.42; border-radius: 20px; }
 }
+
+/* sleep-timer chip is a control, not a label */
+.pp-chip--action {
+  cursor: pointer;
+  font: inherit;
+  color: #fff;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.pp-chip--action:hover { border-color: rgba(255, 255, 255, 0.34); }
+.pp-chip--action[data-on] { background-color: rgba(229, 9, 20, 0.24); border-color: rgba(229, 9, 20, 0.5); }

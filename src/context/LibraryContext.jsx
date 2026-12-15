@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 const STORAGE_KEY = 'streamflix.library.v1';
 const CHANNEL = 'streamflix-library';
 
-const EMPTY = { list: [], progress: {}, updated: {}, downloads: {}, ratings: {}, collections: [] };
+const EMPTY = { list: [], progress: {}, updated: {}, downloads: {}, ratings: {}, collections: [], queue: [] };
 
 const LibraryContext = createContext(null);
 
@@ -20,6 +20,7 @@ function load() {
       downloads: parsed.downloads && typeof parsed.downloads === 'object' ? parsed.downloads : {},
       ratings: parsed.ratings && typeof parsed.ratings === 'object' ? parsed.ratings : {},
       collections: Array.isArray(parsed.collections) ? parsed.collections : [],
+      queue: Array.isArray(parsed.queue) ? parsed.queue : [],
     };
   } catch (error) {
     return EMPTY;
@@ -90,6 +91,31 @@ export function LibraryProvider({ children }) {
   const clearList = useCallback(() => {
     setState(current => ({ ...current, list: [] }));
   }, []);
+
+  /* ── watch queue ──────────────────────────────────────────────── */
+  const queueAdd = useCallback((id) => {
+    if (!id) return;
+    setState(current => (
+      current.queue.includes(id) ? current : { ...current, queue: [...current.queue, id] }
+    ));
+  }, []);
+
+  const queueRemove = useCallback((id) => {
+    setState(current => ({ ...current, queue: current.queue.filter(entry => entry !== id) }));
+  }, []);
+
+  const queueMove = useCallback((id, direction) => {
+    setState(current => {
+      const index = current.queue.indexOf(id);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= current.queue.length) return current;
+      const next = [...current.queue];
+      [next[index], next[target]] = [next[target], next[index]];
+      return { ...current, queue: next };
+    });
+  }, []);
+
+  const queueClear = useCallback(() => setState(current => ({ ...current, queue: [] })), []);
 
   const clearAll = useCallback(() => setState(EMPTY), []);
 
@@ -248,6 +274,12 @@ export function LibraryProvider({ children }) {
       ratedCount: Object.keys(state.ratings).length,
       collections: state.collections,
       collectionCount: state.collections.length,
+      queue: state.queue,
+      queueCount: state.queue.length,
+      queueAdd,
+      queueRemove,
+      queueMove,
+      queueClear,
       createCollection,
       renameCollection,
       deleteCollection,
@@ -294,6 +326,10 @@ export function LibraryProvider({ children }) {
       clearCollections,
       importData,
       snapshot,
+      queueAdd,
+      queueRemove,
+      queueMove,
+      queueClear,
     ]
   );
 

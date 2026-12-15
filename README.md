@@ -302,10 +302,50 @@ on phones. It is skipped entirely in Lite mode and in Solid mode.
 TRAILER chip, and `onEnded` calls `onTrailerEnd` so you land back on the title page instead of the
 "Finished" screen.
 
+![Filters, the queue, billing history and the sleep timer](./docs/215-plate.png)
+
 **Voice search** — the mic in the search overlay constructs `SpeechRecognition` (or
 `webkitSpeechRecognition`), listens with interim results, and writes the transcript into the query
 as you speak. No support, a blocked mic or a failure all end in a toast rather than a dead button,
 and the recogniser is stopped when the overlay unmounts.
+
+## Watch queue
+
+Any title page has a **Queue** action. `LibraryContext` keeps the list (`queue`) and exposes
+`queueAdd` / `queueRemove` / `queueMove` / `queueClear`; it persists in `streamflix.library.v1`
+alongside My List, so the queue survives a reload and syncs across tabs.
+
+The drawer (`src/components/QueuePanel.{jsx,css}`) is a bottom sheet: numbered rows, per-row
+`move up` / `move down` / `remove`, plus **Play all** and **Clear queue** in the footer. It opens
+from the command palette (`Open queue`) and is full-width at 320px, where the rows restack rather
+than shrink.
+
+![The queue drawer](./docs/queue.png)
+
+Consumption is derived, never mutated during render: `StreamingPlayer`'s `onNext` takes the queue
+head first and only falls back to autoplay when the queue is empty. (An earlier version shifted the
+list inside a state updater — a side effect in an updater, and a bug worth not repeating.)
+
+## Plans, billing and a sleep timer
+
+**Billing period** — `PlansTab` holds a local `monthly` / `annual` switch. Annual is ten months of
+the monthly price (`priceFor(id)`), so the cards read `R1090/yr` with a `Save R218` badge instead of
+inventing a discount. The toggle is a glass pill on desktop and a full-width pair on phones.
+
+**Billing history** — `BillingHistory` renders the last three cycles for the current tier with a
+`Receipt` button per row that builds a plain-text tax invoice (`streamflix-SF-####.txt`) as a Blob
+and downloads it. On the Free tier there is no fake `R0` history: it shows a single honest
+"nothing has been charged" note instead.
+
+**Sleep timer** — the chip in the player HUD cycles `off → 15 → 30 → 45 → 60` minutes, writes
+`settings.sleepTimer`, and flashes the new value. When playback reaches that many minutes the
+player pauses and offers to resume, exactly as the Settings slider always did — the chip is just
+a faster way in.
+
+![Billing history and the annual toggle](./docs/plans-billing.png)
+
+**Watch tonight** — the Browse bar's dice button picks a random title from the *currently filtered*
+set rather than the whole catalogue, so the genre chips and the sort still mean something.
 
 ## Top 10, coming soon and gestures
 
@@ -542,7 +582,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.12.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.15.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)

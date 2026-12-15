@@ -32,6 +32,7 @@ import Icon from './components/Icon';
 import StatsTab from './components/StatsTab';
 import CollectionsPanel from './components/CollectionsPanel';
 import TitleSheet from './components/TitleSheet';
+import QueuePanel from './components/QueuePanel';
 import TvGuide from './components/TvGuide';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
@@ -71,6 +72,7 @@ function Shell() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [trailerMode, setTrailerMode] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -642,6 +644,14 @@ function Shell() {
             },
           },
           {
+            id: 'cmd:queue',
+            label: `Open queue (${library.queue.length})`,
+            meta: 'What plays after this one — reorder or clear it',
+            glyph: '≡',
+            badge: 'app',
+            run: () => setQueueOpen(true),
+          },
+          {
             id: 'cmd:search',
             label: 'Search titles',
             meta: 'Fuzzy search with genre filters and ratings',
@@ -770,7 +780,33 @@ function Shell() {
           setTrailerMode(true);
           openTitle(item);
         }}
+        onQueue={(item) => {
+          if (library.queue.includes(item.id)) {
+            notify(`${item.title} is already in your queue`, { label: 'View', onClick: () => setQueueOpen(true) });
+            return;
+          }
+          library.queueAdd(item.id);
+          notify(`${item.title} queued`, { label: 'View queue', onClick: () => setQueueOpen(true) });
+        }}
         notify={notify}
+      />
+
+      <QueuePanel
+        open={queueOpen}
+        onClose={() => setQueueOpen(false)}
+        catalog={visibleCatalog}
+        queue={library.queue}
+        onRemove={library.queueRemove}
+        onMove={library.queueMove}
+        onClear={library.queueClear}
+        onPlayAll={(item) => {
+          setQueueOpen(false);
+          openTitle(item);
+        }}
+        onPlay={(item) => {
+          setQueueOpen(false);
+          openTitle(item);
+        }}
       />
 
       <CollectionsPanel
@@ -830,6 +866,13 @@ function Shell() {
                 setSelected(null);
               }}
               onNext={() => {
+                const queued = library.queue.find(id => id !== selected.id);
+                const nextItem = queued ? CATALOG.find(c => c.id === queued) : null;
+                if (nextItem) {
+                  library.queueRemove(queued);
+                  setSelected(nextItem);
+                  return;
+                }
                 const index = CATALOG.findIndex(c => c.id === selected.id);
                 setSelected(CATALOG[(index + 1) % CATALOG.length]);
               }}
@@ -843,7 +886,7 @@ function Shell() {
       )}
 
       {toast && (
-        <div className="toast" role="status">
+        <div className={`toast${queueOpen || detail || selected || paletteOpen || searchOpen || collectionsOpen || activityOpen || settingsOpen || partyOpen ? ' toast--top' : ''}`} role="status">
           <span>{toast.msg}</span>
           {toast.action && (
             <button
@@ -1107,14 +1150,32 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
             </button>
           ))}
         </div>
-        <div className="browse-sort">
-          <span>Sort</span>
-          <select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort titles">
-            <option value="match">Match</option>
-            <option value="new">Newest</option>
-            <option value="az">A–Z</option>
-            <option value="short">Shortest</option>
-          </select>
+        <div className="browse-tools">
+          <button
+            type="button"
+            className="browse-shuffle"
+            onClick={() => {
+              if (!sorted.length) {
+                notify('Nothing to pick from — clear the filters first');
+                return;
+              }
+              const pick = sorted[Math.floor(Math.random() * sorted.length)];
+              notify(`Tonight: ${pick.title}`);
+              openDetail(pick);
+            }}
+            title="Pick a random title from this filter"
+          >
+            <Icon name="dice" size={14} /> Watch tonight
+          </button>
+          <div className="browse-sort">
+            <span>Sort</span>
+            <select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort titles">
+              <option value="match">Match</option>
+              <option value="new">Newest</option>
+              <option value="az">A–Z</option>
+              <option value="short">Shortest</option>
+            </select>
+          </div>
         </div>
       </div>
       <div className="browse-layout">
@@ -1238,8 +1299,18 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
 }
 
 /* ───────────────────────────── PLANS ──────────────────────────── */
-function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
+function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
   const cardStyle = { width: '100%', maxWidth: 320, height: 420 };
+  const [billing, setBilling] = useState('monthly');
+  const annual = billing === 'annual';
+  const BASE = { free: 0, standard: 109, premium: 189 };
+  const priceFor = id => {
+    const monthly = BASE[id];
+    if (!monthly) return { amount: 'R0', period: '/mo', badge: '' };
+    return annual
+      ? { amount: `R${monthly * 10}`, period: '/yr', badge: `Save R${monthly * 2}` }
+      : { amount: `R${monthly}`, period: '/mo', badge: '' };
+  };
   return (
     <section className="plans">
       {!settings.lite && (
@@ -1252,12 +1323,20 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
         <h2>{t('plans.title')}</h2>
         <p>{t('plans.sub')}</p>
       </div>
+
+      <div className="billing-toggle" role="group" aria-label="Billing period">
+        <button type="button" data-on={!annual || undefined} onClick={() => setBilling('monthly')}>Monthly</button>
+        <button type="button" data-on={annual || undefined} onClick={() => setBilling('annual')}>
+          Annual <em>2 months free</em>
+        </button>
+      </div>
       <div className="plans-row">
         <PixelCard variant="default" shape="square" gap={6} pixelSize={2.4} speed={28} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
           <div className="plan-card">
             <span className="plan-tag">FREE</span>
             <h3>Free</h3>
-            <p className="price">R0<span>/mo</span></p>
+            <p className="price">{priceFor('free').amount}<span>{priceFor('free').period}</span></p>
+            {priceFor('free').badge && <span className="plan-save">{priceFor('free').badge}</span>}
             <ul><li>720p HD</li><li>Ads before &amp; during</li><li>Phone &amp; tablet</li><li>1 device</li></ul>
             <button className={`btn ${tier === 'free' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('free', { jump: false })}>
               {tier === 'free' ? 'Current Plan' : 'Choose Free'}
@@ -1269,7 +1348,8 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
           <div className="plan-card">
             <span className="plan-tag">STANDARD</span>
             <h3>Standard</h3>
-            <p className="price">R109<span>/mo</span></p>
+            <p className="price">{priceFor('standard').amount}<span>{priceFor('standard').period}</span></p>
+            {priceFor('standard').badge && <span className="plan-save">{priceFor('standard').badge}</span>}
             <ul><li>1080p Full HD</li><li>Ad-free</li><li>Phone, tablet, TV</li><li>2 devices</li></ul>
             <button className={`btn ${tier === 'standard' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('standard', { jump: false })}>
               {tier === 'standard' ? 'Current Plan' : 'Choose Standard'}
@@ -1281,7 +1361,8 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
           <div className="plan-card">
             <span className="plan-tag">PREMIUM</span>
             <h3>Premium</h3>
-            <p className="price">R189<span>/mo</span></p>
+            <p className="price">{priceFor('premium').amount}<span>{priceFor('premium').period}</span></p>
+            {priceFor('premium').badge && <span className="plan-save">{priceFor('premium').badge}</span>}
             <ul><li>4K Ultra HD + HDR</li><li>Ad-free</li><li>All devices</li><li>4 devices</li></ul>
             <button className={`btn ${tier === 'premium' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('premium', { jump: false })}>
               {tier === 'premium' ? 'Current Plan' : 'Choose Premium'}
@@ -1290,9 +1371,84 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit }) {
         </PixelCard>
       </div>
       <GiftCard onRedeem={onRedeem} credit={credit} />
+      <BillingHistory tier={tier} annual={annual} credit={credit} notify={notify} />
       <p className="plans-note">
         Every plan updates <strong>SubscriptionContext</strong> — the nav badge, the player's ad gate and quality cap follow along.
       </p>
+    </section>
+  );
+}
+
+/* ── BILLING HISTORY ── */
+const PLAN_LABEL = { free: 'Free', standard: 'Standard', premium: 'Premium' };
+const PLAN_PRICE = { free: 0, standard: 109, premium: 189 };
+
+function BillingHistory({ tier, annual, credit, notify }) {
+  const rows = useMemo(() => {
+    const paid = PLAN_PRICE[tier] || 0;
+    const amount = annual ? paid * 10 : paid;
+    const now = new Date(2026, 11, 1);
+    return [0, 1, 2].map(offset => {
+      const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      return {
+        id: `SF-${String(2600 + offset * 7).padStart(4, '0')}`,
+        date: date.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' }),
+        plan: `${PLAN_LABEL[tier] || 'Free'}${annual ? ' · annual' : ' · monthly'}`,
+        amount: amount ? `R${amount}` : 'R0',
+      };
+    });
+  }, [tier, annual]);
+
+  const download = row => {
+    const text = [
+      'STREAMFLIX — TAX INVOICE',
+      `Invoice ${row.id}`,
+      `Date: ${row.date}`,
+      `Plan: ${row.plan}`,
+      `Amount: ${row.amount}`,
+      `Credit on account: R${credit || 0}`,
+      '',
+      'Demo receipt generated locally by the StreamFlix web app.',
+    ].join('\n');
+    try {
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `streamflix-${row.id}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      notify?.(`Receipt ${row.id} downloaded`);
+    } catch (error) {
+      notify?.('Could not generate that receipt');
+    }
+  };
+
+  return (
+    <section className="billing">
+      <div className="billing__head">
+        <h3>Billing history</h3>
+        <span>{credit ? `R${credit} credit on account` : 'No credit on account'}</span>
+      </div>
+      {!tier || tier === 'free' ? (
+        <p className="billing__empty">
+          You&rsquo;re on Free — nothing has been charged. Pick Standard or Premium above and invoices will land here, one per cycle, each with a downloadable receipt.
+        </p>
+      ) : (
+      <ul className="billing__list">
+        {rows.map(row => (
+          <li key={row.id} className="billing__row">
+            <span className="billing__date">{row.date}</span>
+            <span className="billing__plan">{row.plan}</span>
+            <span className="billing__amount">{row.amount}</span>
+            <button type="button" className="billing__get" onClick={() => download(row)} aria-label={`Download receipt ${row.id}`}>
+              <Icon name="download" size={13} /> Receipt
+            </button>
+          </li>
+        ))}
+      </ul>
+      )}
     </section>
   );
 }

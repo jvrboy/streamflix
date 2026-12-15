@@ -910,7 +910,22 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
             {audioLang.toUpperCase()}{audioDescription ? ' · AD' : ''}
           </span>
           {download?.state === 'ready' && <span className="pp-chip" title="Downloaded">⤓ offline</span>}
-          {sleepTimer > 0 && <span className="pp-chip" title="Sleep timer">⏾ {sleepTimer}m</span>}
+          <button
+            type="button"
+            className="pp-chip pp-chip--action"
+            data-on={sleepTimer > 0 || undefined}
+            onClick={() => {
+              const steps = [0, 15, 30, 45, 60];
+              const index = steps.indexOf(Number(sleepTimer));
+              const next = steps[(index + 1) % steps.length];
+              settings.set('sleepTimer', next);
+              flash(next ? `Sleep timer · ${next}m` : 'Sleep timer off');
+            }}
+            title="Cycle the sleep timer"
+            aria-label={sleepTimer ? `Sleep timer ${sleepTimer} minutes` : 'Set a sleep timer'}
+          >
+            <Icon name="clock" size={12} /> {sleepTimer ? `${sleepTimer}m` : 'Sleep'}
+          </button>
           {subtitles && <span className="pp-chip">CC on</span>}
           {party.inParty && (
             <span className="pp-chip pp-chip--party" title="Watch party room">

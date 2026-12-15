@@ -3,7 +3,7 @@ import { useLibrary } from '../context/LibraryContext';
 import Icon from './Icon';
 import './TitleSheet.css';
 
-export default function TitleSheet({ item, catalog, onClose, onPlay, onCollection, onTrailer, notify }) {
+export default function TitleSheet({ item, catalog, onClose, onPlay, onCollection, onTrailer, onQueue, notify }) {
   const library = useLibrary();
 
   useEffect(() => {
@@ -86,6 +86,11 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
             <button type="button" className="btn btn-red" onClick={() => onPlay(item)}>
               <Icon name="play" size={15} /> {ratio > 0.02 && ratio < 0.97 ? 'Resume' : 'Play'}
             </button>
+            {onQueue && (
+              <button type="button" className="btn btn-ghost sheet__queue" onClick={() => onQueue(item)}>
+                <Icon name="queue" size={15} /> Queue
+              </button>
+            )}
             {onTrailer && (
               <button type="button" className="btn btn-ghost sheet__trailer" onClick={() => onTrailer(item)}>
                 <Icon name="film" size={15} /> Trailer
