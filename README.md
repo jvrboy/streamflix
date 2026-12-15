@@ -27,6 +27,8 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Watch party | Rooms with invite links, cross-tab playback sync over BroadcastChannel and live reactions. |
+| PWA | Installable, offline app shell, maskable icons and app shortcuts. |
 | Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, pre-roll + mid-roll ads on Free. | — |
 
 Screenshots of every section live in [`docs/`](./docs).
@@ -79,6 +81,7 @@ data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
 | Keyboard | single-key shortcuts on/off, **vim keys** |
 | Performance | **Lite mode** — drops every WebGL backdrop and caps quality at 720p |
 | Notifications | new releases, recommendations, plan changes, undo toasts |
+| App | **install** (PWA), **offline app shell** status, version |
 | Experimental | **page transition** (slide / fade / zoom / off), mini player on close, PIN for adult profiles |
 | Advanced | **live diagnostics** (fps, GPU, canvases, DPR, storage, network) and **export / import settings JSON** |
 | Your data | clear watch history, empty My List, reset settings, release notes |
@@ -201,6 +204,42 @@ pseudo-element animations, so it applies to the native API and the keyframe fall
 
 ---
 
+## Watch parties
+
+Start a room from the 👥 header button, share `?party=CODE`, and every tab in the room follows the
+same playhead. Rooms coordinate over a `BroadcastChannel` (`streamflix-party`), so it works with zero
+backend and across browser tabs on the same device.
+
+* **Room code + invite link** — copy `origin/?party=CODE`; opening it joins automatically.
+* **Presence** — avatars, names and a 45 s heartbeat keep the member list honest (background tabs
+  throttle timers, so the window is generous).
+* **Playback sync** — play, pause and seek in one tab and the others follow, with a “Synced with the
+  party” toast. Toggle in the panel or **Settings → Party sync**.
+* **Reactions** — ❤️ 😂 🔥 👏 😱 float over the video for everyone; send them from the panel or the
+  `◉ CODE` button inside the player.
+
+| Start a room | In the room | Reactions in the player |
+|---|---|---|
+| ![Start](./docs/party-start.png) | ![Room](./docs/party-panel.png) | ![Player](./docs/party-player.png) |
+
+---
+
+## Install as an app (PWA)
+
+`public/manifest.webmanifest` + `public/sw.js` make StreamFlix installable and offline-capable.
+
+* **Manifest** — standalone display, midnight theme, maskable icons, and two app shortcuts
+  (Browse, Watch party).
+* **Service worker** — precaches the shell, the hashed JS/CSS (injected at build time by
+  `scripts/build-sw.mjs`), the manifest and icons; network-first navigation with an offline
+  fallback, cache-first for assets and clips.
+* **Install row** — Settings → App offers *Install* (via `beforeinstallprompt`), the shell status and
+  the running version.
+
+![App settings](./docs/settings-app.png)
+
+---
+
 ## Player
 
 Rebuilt in 2.4.0 as a proper theatre — the control layer lives **inside** the stage, so it survives
@@ -253,7 +292,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.4.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.5.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -283,7 +322,9 @@ streamflix/
     ├── main.jsx
     ├── App.jsx                  # tab shell, five sections, player modal, panels
     ├── index.css                # theme tokens, layout, cards, player, responsive rules
-    ├── navigation/
+    ├── lib/
+│   └── install.js               # beforeinstallprompt capture for the PWA
+├── navigation/
     │   ├── tabs.js
     │   └── useTabRouter.js
     ├── i18n/strings.js          # en / zu / af + useT()
@@ -305,6 +346,7 @@ streamflix/
         ├── ProfileMenu.jsx + .css   # header profile switcher
         ├── PinPad.jsx + .css        # 4-digit PIN gate
         ├── MiniPlayer.jsx + .css    # persistent corner player
+        ├── PartyPanel.jsx + .css    # watch-party drawer (code, members, reactions)
         ├── Diagnostics.jsx          # live fps / GPU / storage readout
         ├── WhatsNew.jsx + .css      # release notes modal
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe

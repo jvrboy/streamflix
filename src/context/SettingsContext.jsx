@@ -67,6 +67,9 @@ export const DEFAULTS = {
   // audio
   audioLang: 'en', // en | zu | af
   audioDescription: false,
+  // watch party
+  partySync: true,
+  partyReactions: true,
   // experimental
   transition: 'slide', // slide | fade | zoom | none
   miniOnClose: true,

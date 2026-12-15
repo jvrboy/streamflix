@@ -373,3 +373,48 @@
   .pl-ctrls, .pl-btn, .pl-bigplay, .pl-track { transition: none; }
   .pl-spinner i { animation-duration: 1.6s; }
 }
+
+
+/* watch-party reactions + chip */
+.pl-reactions {
+  position: absolute;
+  right: 18px;
+  bottom: 116px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  pointer-events: none;
+}
+.pl-reactions span {
+  font-size: 26px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
+  animation: pl-react 3.2s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+@keyframes pl-react {
+  0% { opacity: 0; transform: translateY(14px) scale(0.6); }
+  18% { opacity: 1; transform: translateY(0) scale(1.05); }
+  75% { opacity: 1; transform: translateY(-6px) scale(1); }
+  100% { opacity: 0; transform: translateY(-24px) scale(0.9); }
+}
+.pp-chip--party {
+  border-color: rgba(229, 9, 20, 0.55);
+  background: rgba(229, 9, 20, 0.16);
+  color: #ffb3b6;
+}
+
+.pl-party__btn { border: 1px solid rgba(229, 9, 20, 0.5); background: rgba(229, 9, 20, 0.16); }
+.pl-party__menu {
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  padding: 6px;
+}
+.pl-party__menu button {
+  width: 38px;
+  height: 34px;
+  text-align: center;
+  font-size: 17px;
+  border-radius: 9px;
+}
+.pl-party__menu button:hover { background: rgba(255, 255, 255, 0.14); transform: translateY(-1px); }

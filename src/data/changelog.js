@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.5.0',
+    date: '15 Dec 2026',
+    title: 'Watch parties and an installable app',
+    items: [
+      { icon: '👥', text: 'Watch party rooms: start a room, share the invite link (?party=CODE) and everyone in it follows the same playhead.' },
+      { icon: '◉', text: 'Cross-tab playback sync over BroadcastChannel — press play in one tab, the others seek and play with it.' },
+      { icon: '❤️', text: 'Live reactions in the room float over the video for everyone watching.' },
+      { icon: '📲', text: 'Installable PWA: manifest, icons, shortcuts and an Install row in Settings → App.' },
+      { icon: '⤓', text: 'Service worker caches the shell, assets and clips, so the app opens with no network.' },
+      { icon: '⌘', text: 'Header shows the room and member count; ?party=CODE joins straight from a link.' },
+    ],
+  },
   {
     version: '2.4.0',
     date: '15 Dec 2026',

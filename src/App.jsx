@@ -23,6 +23,8 @@ import ActivityPanel from './components/ActivityPanel';
 import ProfileMenu from './components/ProfileMenu';
 import PinPad from './components/PinPad';
 import MiniPlayer from './components/MiniPlayer';
+import PartyPanel from './components/PartyPanel';
+import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
 import { useT } from './i18n/strings';
@@ -33,6 +35,7 @@ const SEEN_KEY = `streamflix.whatsnew.${APP_VERSION}`;
 function Shell() {
   const { tier, setTier, profile, setProfile, showAds, profileHandle, setProfileHandle, kids, setKids } = useSubscription();
   const settings = useSettings();
+  const party = useParty();
   const library = useLibrary();
   const notifications = useNotifications();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -40,6 +43,7 @@ function Shell() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityTab, setActivityTab] = useState('downloads');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [partyOpen, setPartyOpen] = useState(false);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
   const unlocked = useRef(new Set());
@@ -161,6 +165,31 @@ function Shell() {
     },
     [library, notify, settings.notifyUndo]
   );
+
+  // tell the party room who we are, and honour ?party=CODE invites
+  const joinedFromLink = useRef(false);
+  useEffect(() => {
+    party.setSelf({
+      name: profile,
+      handle: profileHandle,
+      avatarUrl: PROFILES.find(p => p.handle === profileHandle)?.miniAvatarUrl || '',
+    });
+  }, [party, profile, profileHandle]);
+
+  useEffect(() => {
+    if (joinedFromLink.current) return;
+    joinedFromLink.current = true;
+    const code = new URLSearchParams(window.location.search).get('party');
+    if (!code) return;
+    const result = party.joinParty(code);
+    if (result.ok) {
+      setPartyOpen(true);
+      notify(`Joined party ${result.party.code}`);
+    } else {
+      notify(`Party ${code.toUpperCase()} not found on this device`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openTitle = useCallback((item) => {
     const found = CATALOG.find(c => c.title === item.title) || CATALOG[0];
@@ -303,6 +332,22 @@ function Shell() {
             >
               <span className="kbd-only">⌘K</span>
               <span className="touch-only" aria-hidden="true">⌕</span>
+            </button>
+            <button
+              className="icon-btn icon-badge"
+              type="button"
+              onClick={() => setPartyOpen(true)}
+              aria-label={party.inParty ? `Watch party ${party.party.code}` : 'Start a watch party'}
+              title="Watch party"
+              data-live={party.inParty || undefined}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="9" cy="8" r="3.2" />
+                <path d="M3 20c0-3.2 2.7-5 6-5s6 1.8 6 5" />
+                <path d="M16 5.5a3 3 0 0 1 0 5.6" />
+                <path d="M18 20c0-2.4-1-4-3-4.7" />
+              </svg>
+              {party.inParty && <span className="icon-badge__dot">{Math.max(party.members.length, 1)}</span>}
             </button>
             <button
               className="icon-btn icon-badge"
@@ -543,6 +588,8 @@ function Shell() {
           setPinTarget(null);
         }}
       />
+
+      <PartyPanel open={partyOpen} onClose={() => setPartyOpen(false)} notify={notify} />
 
       <ActivityPanel
         open={activityOpen}
@@ -1056,7 +1103,9 @@ export default function App() {
       <LibraryProvider>
         <NotificationsProvider>
           <SubscriptionProvider>
-            <Shell />
+            <PartyProvider>
+              <Shell />
+            </PartyProvider>
           </SubscriptionProvider>
         </NotificationsProvider>
       </LibraryProvider>

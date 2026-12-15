@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSubscription } from '../context/SubscriptionContext';
 import { useSettings } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
+import { useParty } from '../context/PartyContext';
 import { AD_VIDEO } from '../data/catalog';
 import './StreamingPlayer.css';
 
@@ -25,6 +26,8 @@ const RANK = { '720p': 1, '1080p': 2, '4K': 3 };
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const CHAPTERS = [0, 0.32, 0.66, 1];
 
+const PARTY_REACTIONS = ['❤️', '😂', '🔥', '👏', '😱'];
+
 const SHORTCUTS = [
   ['Space / K', 'Play · pause'],
   ['← / →', 'Seek by the skip interval'],
@@ -44,6 +47,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
   const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
   const { progress, setProgress, downloads } = useLibrary();
+  const party = useParty();
   const download = itemId ? downloads[itemId] : null;
 
   const stageRef = useRef(null);
@@ -71,6 +75,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const [hover, setHover] = useState(null);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  const [partyMenu, setPartyMenu] = useState(false);
   const [toast, setToast] = useState('');
   const [nextIn, setNextIn] = useState(0);
   const watched = useRef(0);
@@ -92,6 +97,30 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 900);
   }, []);
+
+  // ── watch party sync ─────────────────────────────────────────────
+  const remoteApplying = useRef(false);
+  const broadcast = useCallback((state) => {
+    if (!party.inParty || !settings.partySync || remoteApplying.current) return;
+    party.broadcastPlayback({ ...state, itemId });
+  }, [party, settings.partySync, itemId]);
+
+  useEffect(() => {
+    if (!party.inParty) return undefined;
+    return party.onPlayback((state) => {
+      if (!settings.partySync || !state || state.itemId !== itemId) return;
+      const v = videoRef.current;
+      if (!v) return;
+      remoteApplying.current = true;
+      if (typeof state.time === 'number' && Math.abs((v.currentTime || 0) - state.time) > 1.2) {
+        v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.2, state.time));
+      }
+      if (state.playing && v.paused) v.play().catch(() => {});
+      if (!state.playing && !v.paused) v.pause();
+      flash('Synced with the party');
+      window.setTimeout(() => { remoteApplying.current = false; }, 600);
+    });
+  }, [party, settings.partySync, itemId, flash]);
 
   useEffect(() => {
     setPlayingAd(showAds);
@@ -429,8 +458,16 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           autoPlay
           playsInline
           className="player-video pl-video"
-          onPlay={() => { setPlaying(true); setBuffering(false); }}
-          onPause={() => setPlaying(false)}
+          onPlay={() => {
+            setPlaying(true);
+            setBuffering(false);
+            broadcast({ playing: true, time: videoRef.current?.currentTime || 0 });
+          }}
+          onPause={() => {
+            setPlaying(false);
+            broadcast({ playing: false, time: videoRef.current?.currentTime || 0 });
+          }}
+          onSeeked={() => broadcast({ playing: !videoRef.current?.paused, time: videoRef.current?.currentTime || 0 })}
           onWaiting={() => setBuffering(true)}
           onPlaying={() => setBuffering(false)}
           onCanPlay={() => setBuffering(false)}
@@ -469,6 +506,14 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         )}
 
         {toast && <div className="pl-toast">{toast}</div>}
+
+        {settings.partyReactions && party.reactions.length > 0 && (
+          <div className="pl-reactions" aria-live="polite">
+            {party.reactions.map(reaction => (
+              <span key={reaction.id} data-self={reaction.self || undefined}>{reaction.emoji}</span>
+            ))}
+          </div>
+        )}
 
         {subtitles && !playingAd && playing && (
           <div className="cc" aria-live="polite">
@@ -617,6 +662,35 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
 
             <div className="pl-spacer" />
 
+            {party.inParty && (
+              <div className="pl-speed pl-party">
+                <button
+                  type="button"
+                  className="pl-btn pl-btn--text pl-party__btn"
+                  onClick={() => setPartyMenu(open => !open)}
+                  aria-expanded={partyMenu}
+                  aria-label={`Watch party ${party.party.code}, send a reaction`}
+                >
+                  ◉ {party.party.code}
+                </button>
+                {partyMenu && (
+                  <div className="pl-menu pl-party__menu" role="menu">
+                    {PARTY_REACTIONS.map(emoji => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { party.react(emoji); setPartyMenu(false); }}
+                        aria-label={`React ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="pl-speed">
               <button
                 type="button"
@@ -684,6 +758,11 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           {download?.state === 'ready' && <span className="pp-chip" title="Downloaded">⤓ offline</span>}
           {sleepTimer > 0 && <span className="pp-chip" title="Sleep timer">⏾ {sleepTimer}m</span>}
           {subtitles && <span className="pp-chip">CC on</span>}
+          {party.inParty && (
+            <span className="pp-chip pp-chip--party" title="Watch party room">
+              ◉ {party.party.code} · {Math.max(party.members.length, 1)} watching
+            </span>
+          )}
           <span className="pp-chip pp-chip--dim">{skipSeconds}s skip</span>
         </div>
         <div className="player-foot">

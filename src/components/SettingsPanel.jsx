@@ -1,10 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSettings, ACCENTS, THEMES, QUALITIES, SPEEDS, TEXT_SCALES, SLEEP_TIMERS } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
 import { APP_VERSION } from '../data/changelog';
 import { MATURITY_LEVELS } from '../data/catalog';
 import { LANGUAGES } from '../i18n/strings';
 import Diagnostics from './Diagnostics';
+import { canInstall, isStandalone, promptInstall } from '../lib/install';
 import './SettingsPanel.css';
 
 function Switch({ checked, onChange, label }) {
@@ -88,6 +89,37 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
   const s = useSettings();
   const library = useLibrary();
   const closeRef = useRef(null);
+  const [installed, setInstalled] = useState(() => isStandalone());
+  const [installable, setInstallable] = useState(() => canInstall());
+  const [swReady, setSwReady] = useState(false);
+
+  useEffect(() => {
+    const onAvailable = () => setInstallable(true);
+    const onInstalled = () => { setInstalled(true); notify?.('StreamFlix installed'); };
+    window.addEventListener('sf-installable', onAvailable);
+    window.addEventListener('sf-installed', onInstalled);
+    if (navigator.serviceWorker?.controller) setSwReady(true);
+    return () => {
+      window.removeEventListener('sf-installable', onAvailable);
+      window.removeEventListener('sf-installed', onInstalled);
+    };
+  }, [notify]);
+
+  const installHint = installed
+    ? 'Running as an installed app.'
+    : installable
+      ? 'Adds StreamFlix to your dock or home screen.'
+      : 'Use your browser menu → “Install app” / “Add to Home Screen”.';
+
+  const handleInstall = async () => {
+    const accepted = await promptInstall();
+    if (accepted) {
+      setInstalled(true);
+      notify?.('Installing StreamFlix…');
+    } else if (!installable) {
+      notify?.('Use the browser menu to install');
+    }
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -410,6 +442,20 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
                 </li>
               ))}
             </ul>
+          </Group>
+
+          <Group title="App" note="Install StreamFlix and use it offline.">
+            <Row title="Install StreamFlix" hint={installHint}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={handleInstall} disabled={installed}>
+                {installed ? 'Installed' : 'Install'}
+              </button>
+            </Row>
+            <Row title="Offline app shell" hint="Service worker caches the app after the first load.">
+              <span className="set__value">{swReady ? 'Active' : 'Prod build only'}</span>
+            </Row>
+            <Row title="Version" hint="Release notes live under Your data.">
+              <span className="set__value">v{APP_VERSION}</span>
+            </Row>
           </Group>
 
           <Group title="Experimental" note="Beta switches that change how the app moves.">
