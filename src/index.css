@@ -29,7 +29,41 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: var(--bg); color: #fff; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv02' 1, 'cv03' 1, 'cv04' 1, 'cv11' 1, 'ss03' 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* display type — headings, the wordmark and big numbers */
+h1, h2, h3,
+.section-head h2,
+.hero-content h1,
+.logo__word,
+.price,
+.stats-card__num,
+.story-card__num,
+.tab-view__title {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.025em;
+}
+[data-typeface='serif'] h1,
+[data-typeface='serif'] h2,
+[data-typeface='serif'] .hero-content h1,
+[data-typeface='serif'] .logo__word {
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+.tabular, .epg__slot-time, .pl-time, .story-top__min, .sheet__meta span {
+  font-variant-numeric: tabular-nums;
+}
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
 img { display: block; max-width: 100%; }
@@ -104,16 +138,28 @@ img { display: block; max-width: 100%; }
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 0 0 auto;
 }
+.topbar-right .icon-btn { width: 32px; height: 32px; }
+.tier-badge { white-space: nowrap; }
+@media (max-width: 1600px) {
+  .tier-badge { display: none; }
+}
+@media (max-width: 1560px) {
+  .version-chip { display: none; }
+}
+@media (max-width: 1480px) {
+  .dice-btn { display: none; }
+}
+.topbar-inner .search { flex: 0 1 150px; }
 
 /* the pill bar shrinks (with ellipsis) before the right-hand controls do */
 .topbar-inner > .brain-nav--top { flex: 0 0 auto; min-width: 0; }
 .brain-nav__tab { min-width: 0; }
 .brain-nav__label { overflow: hidden; text-overflow: ellipsis; display: block; }
-.topbar-inner .search { min-width: 0; flex: 0 1 180px; }
+.topbar-inner .search { min-width: 0; flex: 0 1 150px; }
 .topbar-inner .brain-nav__tab { flex: 0 0 auto; }
 
 .search {
@@ -829,8 +875,24 @@ img { display: block; max-width: 100%; }
 
 /* ── surprise me ─────────────────────────────────────────────── */
 .surprise-btn { font-size: 13px; line-height: 1; }
+.gear-btn span { display: none; }
 .surprise-btn:hover { transform: rotate(-8deg) scale(1.08); }
 .hero-dice { gap: 6px; }
 
 /* ── brand mark in the What's New header ─────────────────────── */
 .wn__mark { width: 18px; height: auto; margin-right: 8px; vertical-align: -3px; }
+
+
+/* ── icon system glue ──────────────────────────────────────────── */
+.icon { display: block; flex: none; }
+.btn .icon,
+.sheet__actions .icon,
+.col-item__actions .icon { margin-right: 2px; }
+.btn:has(.icon) { display: inline-flex; align-items: center; gap: 7px; }
+.card-rate button,
+.search-row__rate button,
+.col-icon,
+.sheet__close,
+.col-close,
+.search-clear { display: inline-grid; place-items: center; }
+.icon-btn .icon { pointer-events: none; }

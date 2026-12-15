@@ -34,6 +34,7 @@ export const DEFAULTS = {
   motion: 'full', // full | calm | off
   density: 'comfy', // comfy | compact
   textScale: 1,
+  typeface: 'grotesk',
   contrast: 'normal', // normal | high
   solid: false,
   // language & behaviour
@@ -137,6 +138,7 @@ export function SettingsProvider({ children }) {
     const root = document.documentElement;
     const accent = ACCENTS[settings.accent] || ACCENTS.red;
     root.dataset.theme = settings.theme;
+    root.dataset.typeface = settings.typeface || 'grotesk';
     root.dataset.motion = settings.motion;
     root.dataset.density = settings.density;
     root.dataset.lite = String(settings.lite);
@@ -149,6 +151,7 @@ export function SettingsProvider({ children }) {
     root.style.setProperty('--ui-scale', String(settings.textScale));
   }, [
     settings.theme,
+    settings.typeface,
     settings.accent,
     settings.motion,
     settings.density,

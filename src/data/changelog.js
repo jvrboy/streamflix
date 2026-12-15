@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.11.0';
+export const APP_VERSION = '2.12.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.12.0',
+    date: '15 Dec 2026',
+    title: 'Real type, real icons',
+    items: [
+      { icon: '◐', text: 'Self-hosted Inter (UI) + Space Grotesk (display) — bundled, preloaded and cached offline. No web-font request.' },
+      { icon: '✎', text: 'New Typeface setting (Grotesk / Inter / Serif) plus Instrument Serif for an editorial headline look.' },
+      { icon: '◇', text: 'A hand-built 24px icon set replaces every emoji and text glyph in the header, nav, cards, sheets and drawers.' },
+      { icon: '◉', text: 'Nav, dice, collections, party, downloads, bell, settings, thumbs, folders, locks — one stroke weight, one grid.' },
+      { icon: '⇥', text: 'Header retuned so seven controls, search and the avatar fit without clipping at 1440px.' },
+      { icon: '⏱', text: 'Tabular numerals for timers and counts, and tighter type metrics across headlines.' },
+    ],
+  },
   {
     version: '2.11.0',
     date: '15 Dec 2026',

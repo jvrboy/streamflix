@@ -244,7 +244,19 @@
   border-color: rgba(229, 9, 20, 0.45);
   background: linear-gradient(150deg, rgba(229, 9, 20, 0.16), rgba(255, 255, 255, 0.03));
 }
-.story-badges__glyph { font-size: 17px; }
+.story-badges__glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.75);
+}
+.story-badges li[data-done] .story-badges__glyph {
+  background: rgba(229, 9, 20, 0.22);
+  color: #fff;
+}
 .story-badges strong { font-size: 12.5px; }
 .story-badges em {
   font-style: normal;

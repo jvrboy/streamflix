@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Icon from './Icon';
 import './SearchOverlay.css';
 
 const RECENT_KEY = 'streamflix.searches.v1';
@@ -117,7 +118,9 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
             onBlur={() => remember(query)}
           />
           {query && (
-            <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">✕</button>
+            <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+            <Icon name="close" size={11} />
+          </button>
           )}
           <kbd className="search-esc">Esc</kbd>
         </div>
@@ -199,7 +202,7 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
                       aria-label={`Like ${item.title}`}
                       onClick={() => { onRate(item.id, 'up'); notify?.(`${item.title} liked`); }}
                     >
-                      👍
+                      <Icon name="thumbsUp" size={13} />
                     </button>
                     <button
                       type="button"
@@ -207,7 +210,7 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
                       aria-label={`Dislike ${item.title}`}
                       onClick={() => { onRate(item.id, 'down'); notify?.(`${item.title} disliked`); }}
                     >
-                      👎
+                      <Icon name="thumbsDown" size={13} />
                     </button>
                   </span>
                   <span className="search-row__go" aria-hidden="true">↵</span>

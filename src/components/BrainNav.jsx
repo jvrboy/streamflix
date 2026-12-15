@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Icon from './Icon';
 import './BrainNav.css';
 
 let uid = 0;
@@ -124,7 +125,9 @@ export default function BrainNav({ tabs, active, onChange, variant = 'top', pend
           onFocus={() => aimGhost(index)}
           title={`${tab.hint} · press ${tab.key}`}
         >
-          <span className="brain-nav__glyph" aria-hidden="true">{tab.glyph}</span>
+          <span className="brain-nav__glyph" aria-hidden="true">
+            {tab.icon ? <Icon name={tab.icon} size={18} stroke={1.8} /> : tab.glyph}
+          </span>
           <span className="brain-nav__label">{tab.label}</span>
           <span className="brain-nav__key" aria-hidden="true">{tab.key}</span>
         </button>

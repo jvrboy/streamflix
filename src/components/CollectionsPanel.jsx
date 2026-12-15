@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLibrary } from '../context/LibraryContext';
+import Icon from './Icon';
 import './CollectionsPanel.css';
 
 export default function CollectionsPanel({ open, onClose, catalog, focusTitle, onOpen }) {
@@ -58,7 +59,9 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
             <p className="col-eyebrow">Library</p>
             <h2>Collections</h2>
           </div>
-          <button type="button" className="col-close" onClick={onClose} aria-label="Close collections">✕</button>
+          <button type="button" className="col-close" onClick={onClose} aria-label="Close collections">
+            <Icon name="close" size={14} />
+          </button>
         </header>
 
         {focusTitle && (
@@ -117,7 +120,7 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                         onClick={() => setOpenId(current => (current === col.id ? null : col.id))}
                         aria-expanded={isOpen}
                       >
-                        <span className="col-item__glyph" aria-hidden="true">▤</span>
+                        <span className="col-item__glyph" aria-hidden="true"><Icon name="layers" size={14} /></span>
                         <span>
                           <strong>{col.name}</strong>
                           <em>{col.items.length} {col.items.length === 1 ? 'title' : 'titles'}</em>
@@ -132,7 +135,9 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                           data-on={col.items.includes(focusTitle.id) || undefined}
                           onClick={() => library.toggleInCollection(col.id, focusTitle.id)}
                         >
-                          {col.items.includes(focusTitle.id) ? '✓ Added' : '＋ Add'}
+                          {col.items.includes(focusTitle.id)
+                            ? <><Icon name="check" size={13} /> Added</>
+                            : <><Icon name="plus" size={13} /> Add</>}
                         </button>
                       )}
                       <button
@@ -141,7 +146,7 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                         onClick={() => setRenaming(col.id)}
                         aria-label={`Rename ${col.name}`}
                       >
-                        ✎
+                        <Icon name="pencil" size={13} />
                       </button>
                       {confirmId === col.id ? (
                         <button
@@ -153,7 +158,7 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                           }}
                           aria-label={`Confirm delete ${col.name}`}
                         >
-                          ✓
+                          <Icon name="check" size={13} />
                         </button>
                       ) : (
                         <button
@@ -162,7 +167,7 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                           onClick={() => setConfirmId(col.id)}
                           aria-label={`Delete ${col.name}`}
                         >
-                          🗑
+                          <Icon name="trash" size={13} />
                         </button>
                       )}
                     </div>
@@ -186,7 +191,7 @@ export default function CollectionsPanel({ open, onClose, catalog, focusTitle, o
                               onClick={() => library.toggleInCollection(col.id, id)}
                               aria-label={`Remove ${item.title} from ${col.name}`}
                             >
-                              ✕
+                              <Icon name="close" size={11} />
                             </button>
                           </div>
                         );

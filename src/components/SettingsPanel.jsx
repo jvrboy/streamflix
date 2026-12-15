@@ -256,6 +256,18 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
                 ]}
               />
             </Row>
+            <Row title="Typeface" hint="Display face for headings and the wordmark.">
+              <Segmented
+                label="Typeface"
+                value={s.typeface || 'grotesk'}
+                onChange={value => s.set('typeface', value)}
+                options={[
+                  { value: 'grotesk', label: 'Grotesk' },
+                  { value: 'inter', label: 'Inter' },
+                  { value: 'serif', label: 'Serif' },
+                ]}
+              />
+            </Row>
             <Row title="Text size" hint="Scales the whole content area.">
               <Segmented
                 label="Text size"

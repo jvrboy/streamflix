@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { buildGuide, clock } from '../lib/epg';
+import Icon from './Icon';
 import './TvGuide.css';
 
 export default function TvGuide({ onOpen, onPlay }) {
@@ -36,7 +37,7 @@ export default function TvGuide({ onOpen, onPlay }) {
                 style={{ '--ch': channel.color }}
                 title={`${channel.name} — ${channel.tagline}`}
               >
-                <span className="epg__glyph" aria-hidden="true">{channel.glyph}</span>
+                <span className="epg__glyph" aria-hidden="true"><Icon name="tv" size={14} /></span>
                 <span className="epg__names">
                   <strong>{channel.name}</strong>
                   <em>{channel.tagline}</em>

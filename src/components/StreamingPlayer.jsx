@@ -4,6 +4,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
 import { useParty } from '../context/PartyContext';
 import { AD_VIDEO } from '../data/catalog';
+import Icon from './Icon';
 import './StreamingPlayer.css';
 
 const CAPTIONS = [
@@ -448,7 +449,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
                     flash(ratings[itemId] === direction ? 'Rating removed' : direction === 'up' ? 'Liked' : 'Disliked');
                   }}
                 >
-                  {direction === 'up' ? '👍' : '👎'}
+                  <Icon name={direction === 'up' ? 'thumbsUp' : 'thumbsDown'} size={15} />
                 </button>
               ))}
             </div>

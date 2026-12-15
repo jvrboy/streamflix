@@ -25,6 +25,7 @@ import PinPad from './components/PinPad';
 import MiniPlayer from './components/MiniPlayer';
 import PartyPanel from './components/PartyPanel';
 import SearchOverlay from './components/SearchOverlay';
+import Icon from './components/Icon';
 import StatsTab from './components/StatsTab';
 import CollectionsPanel from './components/CollectionsPanel';
 import TitleSheet from './components/TitleSheet';
@@ -395,16 +396,16 @@ function Shell() {
               aria-label="Open command palette"
             >
               <span className="kbd-only">⌘K</span>
-              <span className="touch-only" aria-hidden="true">⌕</span>
+              <Icon className="touch-only" name="search" size={17} />
             </button>
             <button
-              className="icon-btn surprise-btn"
+              className="icon-btn surprise-btn dice-btn"
               type="button"
               onClick={surpriseMe}
               aria-label="Surprise me — play something random"
               title="Surprise me"
             >
-              🎲
+              <Icon name="dice" size={17} />
             </button>
             <button
               className="icon-btn icon-badge collections-btn"
@@ -416,13 +417,7 @@ function Shell() {
               aria-label={`Collections — ${library.collectionCount} saved`}
               title="Collections"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M4 7h11" />
-                <path d="M4 12h11" />
-                <path d="M4 17h7" />
-                <path d="M19 8v6" />
-                <path d="M16 11h6" />
-              </svg>
+              <Icon name="collections" size={17} />
               {library.collectionCount > 0 && <span className="icon-badge__dot">{library.collectionCount}</span>}
             </button>
             <button
@@ -433,12 +428,7 @@ function Shell() {
               title="Watch party"
               data-live={party.inParty || undefined}
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="9" cy="8" r="3.2" />
-                <path d="M3 20c0-3.2 2.7-5 6-5s6 1.8 6 5" />
-                <path d="M16 5.5a3 3 0 0 1 0 5.6" />
-                <path d="M18 20c0-2.4-1-4-3-4.7" />
-              </svg>
+              <Icon name="party" size={17} />
               {party.inParty && <span className="icon-badge__dot">{Math.max(party.members.length, 1)}</span>}
             </button>
             <button
@@ -451,11 +441,7 @@ function Shell() {
               aria-label="Downloads"
               title="Downloads"
             >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m7 11 5 5 5-5" />
-                <path d="M4 20h16" />
-              </svg>
+              <Icon name="download" size={17} />
               {library.downloadCount > 0 && <span className="icon-badge__dot">{library.downloadCount}</span>}
             </button>
             <button
@@ -481,7 +467,7 @@ function Shell() {
               aria-label="Open settings"
               title="Settings · ⌘,"
             >
-              <span aria-hidden="true">⚙</span>
+              <Icon name="settings" size={17} />
             </button>
             <span className={`tier-badge tier-${tier}`}>
               {tier.toUpperCase()}
@@ -869,7 +855,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
             <button className="btn btn-red btn-lg" onClick={() => openTitle(featured[0] || catalog[0])}>▶ {t('hero.play')}</button>
             <button className="btn btn-ghost btn-lg" onClick={() => go('plans')}>{t('hero.plans')}</button>
             <button className="btn btn-ghost btn-lg hero-dice" type="button" onClick={() => surpriseMe?.()}>
-              🎲 Surprise me
+              <Icon name="dice" size={17} /> Surprise me
             </button>
           </div>
           <p className="hero-hint">
@@ -1105,7 +1091,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
                         notify?.(`${item.title} ${direction === 'up' ? 'liked' : 'disliked'}`);
                       }}
                     >
-                      {direction === 'up' ? '👍' : '👎'}
+                      <Icon name={direction === 'up' ? 'thumbsUp' : 'thumbsDown'} size={13} />
                     </button>
                   ))}
                   <button
@@ -1116,7 +1102,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
                       onAddToCollection?.(item);
                     }}
                   >
-                    ＋
+                    <Icon name="plus" size={13} />
                   </button>
                 </div>
                 <button
@@ -1244,7 +1230,7 @@ function GiftCard({ onRedeem, credit }) {
   return (
     <form className="gift" onSubmit={submit}>
       <div className="gift__text">
-        <p className="eyebrow">Gift cards</p>
+        <p className="eyebrow"><Icon name="gift" size={13} /> Gift cards</p>
         <h3>Redeem a code</h3>
         <p>Any code in the shape <code>SF-XXXX-XXXX</code> tops up this profile for three months.</p>
         {credit > 0 && <span className="gift__credit">Credit on account: R{credit}</span>}
@@ -1350,7 +1336,7 @@ function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
           <h2>{t('live.title')}</h2>
           <p>{t('live.sub')}</p>
           <div className="hero-cta">
-            <button className="btn btn-red" onClick={() => openTitle(CATALOG[2])}>▶ Watch Live Now</button>
+            <button className="btn btn-red" onClick={() => openTitle(CATALOG[2])}><Icon name="play" size={14} /> Watch Live Now</button>
             <button className="btn btn-ghost" onClick={() => openDetail(CATALOG[8])}>Channel guide</button>
           </div>
         </div>

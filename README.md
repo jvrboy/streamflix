@@ -27,6 +27,7 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Type & icons | Self-hosted Inter + Space Grotesk + Instrument Serif, switchable display face, and a 40-glyph inline SVG icon set. |
 | Brand | Supplied S-mark artwork drives the header lockup, splash, app icons and favicon. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
@@ -254,6 +255,30 @@ rows* toggle and a ratings counter with a clear action.
 
 ---
 
+## Type & icons
+
+**Type** is bundled, not fetched: `public/fonts/*.woff2` holds Inter (variable, 300–900),
+Space Grotesk (variable, display) and Instrument Serif, wired through `src/fonts.css` and preloaded in
+`index.html`. That means the same letterforms online, offline and inside the sandboxed preview.
+
+* **Inter** runs the UI — with `cv02/cv03/cv04/cv11/ss03` features on for a cleaner a/g/l.
+* **Space Grotesk** takes every heading, the wordmark and the big Story counters (`--font-display`).
+* **Settings → Appearance → Typeface** switches the display face between *Grotesk / Inter / Serif*
+  (`data-typeface` on `<html>`); Instrument Serif gives an editorial, poster-like headline.
+* Timers, runtimes and counters use `tabular-nums` so they never jitter.
+
+**Icons** are one hand-built set now — `src/components/Icon.jsx`, a 24 px grid at 1.75 stroke with
+round caps, rendering inline SVG so they inherit `currentColor`, stay crisp at any size and need no
+network. 40+ glyphs cover navigation, the header cluster (dice, collections, party, downloads, bell,
+settings), thumbs, plus/check/close, folders, trash, locks, playback and the Story badges. Every
+emoji and text glyph that used to stand in for an icon in the chrome is gone.
+
+| Home | Serif headline | Story |
+|---|---|---|
+| ![Type](./docs/type-home.png) | ![Serif](./docs/type-serif.png) | ![Story](./docs/type-story.png) |
+
+---
+
 ## Brand
 
 The red **S** mark (supplied artwork) is the app's identity now:
@@ -431,7 +456,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.11.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.12.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -496,6 +521,8 @@ streamflix/
         ├── TvGuide.jsx + .css       # six-channel EPG for the Live tab
         ├── ../lib/epg.js            # deterministic schedule builder
         ├── ../../public/brand/      # logo + apple touch icon derived from the supplied artwork
+        ├── Icon.jsx                 # 24px inline SVG icon set
+        └── ../fonts.css             # @font-face + type tokens (bundled woff2)
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 

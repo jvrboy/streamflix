@@ -60,7 +60,6 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--ch, #e50914) 26%, transparent);
   color: var(--ch, #fff);
-  font-size: 11px;
   flex: none;
 }
 .epg__names { min-width: 0; }

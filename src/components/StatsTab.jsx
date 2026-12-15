@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import Counter from './Counter';
+import Icon from './Icon';
 import './StatsTab.css';
 
 const DAY = 86400000;
@@ -51,14 +52,14 @@ export default function StatsTab({ catalog, library, openTitle, go, t }) {
     });
 
     const badges = [
-      { id: 'start', glyph: '▶', name: 'First play', hint: 'Start any title', done: started.length > 0 },
-      { id: 'finish', glyph: '✓', name: 'Finisher', hint: 'Reach the credits', done: finished.length > 0 },
-      { id: 'binge', glyph: '🍿', name: 'Binge', hint: 'Three titles past halfway', done: rows.filter(row => row.ratio >= 0.5).length >= 3 },
-      { id: 'explorer', glyph: '🌍', name: 'Explorer', hint: 'Three different genres', done: Object.keys(genreTotals).length >= 3 },
-      { id: 'critic', glyph: '👍', name: 'Critic', hint: 'Rate three titles', done: likes + dislikes >= 3 },
-      { id: 'owl', glyph: '🌙', name: 'Night owl', hint: 'Watch after 22:00', done: nightOwl },
-      { id: 'curator', glyph: '✚', name: 'Curator', hint: 'Save five to My List', done: library.count >= 5 },
-      { id: 'offline', glyph: '⤓', name: 'Off the grid', hint: 'Keep a download ready', done: library.downloadCount > 0 },
+      { id: 'start', icon: 'play', name: 'First play', hint: 'Start any title', done: started.length > 0 },
+      { id: 'finish', icon: 'check', name: 'Finisher', hint: 'Reach the credits', done: finished.length > 0 },
+      { id: 'binge', icon: 'sparkle', name: 'Binge', hint: 'Three titles past halfway', done: rows.filter(row => row.ratio >= 0.5).length >= 3 },
+      { id: 'explorer', icon: 'browse', name: 'Explorer', hint: 'Three different genres', done: Object.keys(genreTotals).length >= 3 },
+      { id: 'critic', icon: 'thumbsUp', name: 'Critic', hint: 'Rate three titles', done: likes + dislikes >= 3 },
+      { id: 'owl', icon: 'clock', name: 'Night owl', hint: 'Watch after 22:00', done: nightOwl },
+      { id: 'curator', icon: 'bookmark', name: 'Curator', hint: 'Save five to My List', done: library.count >= 5 },
+      { id: 'offline', icon: 'download', name: 'Off the grid', hint: 'Keep a download ready', done: library.downloadCount > 0 },
     ];
 
     const top = started
@@ -198,7 +199,9 @@ export default function StatsTab({ catalog, library, openTitle, go, t }) {
             <ul className="story-badges">
               {stats.badges.map(badge => (
                 <li key={badge.id} data-done={badge.done || undefined}>
-                  <span className="story-badges__glyph" aria-hidden="true">{badge.done ? badge.glyph : '🔒'}</span>
+                  <span className="story-badges__glyph" aria-hidden="true">
+                    {badge.done ? <Icon name={badge.icon} size={16} /> : <Icon name="lock" size={14} />}
+                  </span>
                   <strong>{badge.name}</strong>
                   <em>{badge.hint}</em>
                 </li>

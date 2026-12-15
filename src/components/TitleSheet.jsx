@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { useLibrary } from '../context/LibraryContext';
+import Icon from './Icon';
 import './TitleSheet.css';
 
 export default function TitleSheet({ item, catalog, onClose, onPlay, onCollection, notify }) {
@@ -48,7 +49,9 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
         <header className="sheet__hero">
           <span className="sheet__art" style={{ backgroundImage: `url(${item.src})` }} aria-hidden="true" />
           <span className="sheet__scrim" aria-hidden="true" />
-          <button type="button" className="sheet__close" onClick={onClose} aria-label="Close details">✕</button>
+          <button type="button" className="sheet__close" onClick={onClose} aria-label="Close details">
+            <Icon name="close" size={15} />
+          </button>
           <div className="sheet__hero-text">
             <p className="sheet__eyebrow">{item.genre} · {item.year}</p>
             <h2>{item.title}</h2>
@@ -81,7 +84,7 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
 
           <div className="sheet__actions">
             <button type="button" className="btn btn-red" onClick={() => onPlay(item)}>
-              ▶ {ratio > 0.02 && ratio < 0.97 ? 'Resume' : 'Play'}
+              <Icon name="play" size={15} /> {ratio > 0.02 && ratio < 0.97 ? 'Resume' : 'Play'}
             </button>
             <button
               type="button"
@@ -92,7 +95,7 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
                 notify?.(saved ? `${item.title} removed from My List` : `${item.title} added to My List`);
               }}
             >
-              {saved ? '✓ My List' : '＋ My List'}
+              <Icon name={saved ? 'check' : 'plus'} size={15} /> My List
             </button>
             {['up', 'down'].map(direction => (
               <button
@@ -106,11 +109,11 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
                   notify?.(`${item.title} ${direction === 'up' ? 'liked' : 'disliked'}`);
                 }}
               >
-                {direction === 'up' ? '👍' : '👎'}
+                <Icon name={direction === 'up' ? 'thumbsUp' : 'thumbsDown'} size={15} />
               </button>
             ))}
             <button type="button" className="btn btn-ghost" onClick={() => onCollection(item)}>
-              🗂 {inCollections.length ? `In ${inCollections.length}` : 'Collection'}
+              <Icon name="collections" size={15} /> {inCollections.length ? `In ${inCollections.length}` : 'Collection'}
             </button>
             <button
               type="button"
@@ -125,7 +128,8 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
                 }
               }}
             >
-              {download ? (download.state === 'ready' ? '✓ Downloaded' : `⤓ ${Math.round(download.pct)}%`) : '⤓ Download'}
+              <Icon name={download?.state === 'ready' ? 'check' : 'download'} size={15} />
+              {download ? (download.state === 'ready' ? 'Downloaded' : `${Math.round(download.pct)}%`) : 'Download'}
             </button>
           </div>
 
