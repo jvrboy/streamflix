@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.10.0';
+export const APP_VERSION = '2.11.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.11.0',
+    date: '15 Dec 2026',
+    title: 'The new mark, and a dice',
+    items: [
+      { icon: '◉', text: 'New StreamFlix logo — the red S mark now sits beside the wordmark in the header, in What’s New and in Settings.' },
+      { icon: '✧', text: 'A branded cold-start splash paints before the bundle, then hands over to the app in about a second.' },
+      { icon: '📱', text: 'App icons rebuilt from the mark: 192, 512, maskable, an Apple touch icon and a 32px favicon.' },
+      { icon: '🎲', text: 'Surprise me: a dice button in the header, the palette and the hero opens a random title’s sheet.' },
+      { icon: '⤓', text: 'The service worker now precaches the brand assets, so the splash and icons work offline too.' },
+      { icon: '◐', text: 'Splash is skipped for reduced-motion, Lite mode, and any revisit in the same session.' },
+    ],
+  },
   {
     version: '2.10.0',
     date: '15 Dec 2026',

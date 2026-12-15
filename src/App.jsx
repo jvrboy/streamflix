@@ -293,6 +293,17 @@ function Shell() {
     [library, notify, pushEvent, settings.downloadQuality, settings.wifiOnly]
   );
 
+  const surpriseMe = useCallback(() => {
+    const pool = visibleCatalog.length ? visibleCatalog : CATALOG;
+    let pick = pool[Math.floor(Math.random() * pool.length)];
+    // never repeat the sheet you are already looking at
+    if (detail && pool.length > 1) {
+      pick = pool.filter(item => item.id !== detail.id)[Math.floor(Math.random() * (pool.length - 1))];
+    }
+    notify(`🎲 Shuffled into ${pick.title}`);
+    setDetail(pick);
+  }, [visibleCatalog, detail, notify]);
+
   const onSearchChange = (value) => {
     setSearch(value);
     if (value && router.active !== 'browse') router.go('browse');
@@ -322,6 +333,7 @@ function Shell() {
     pushEvent,
     notify,
     credit,
+    surpriseMe,
     onRedeem: (months) => {
       setCredit(current => {
         const next = current + months * 189;
@@ -349,7 +361,8 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-inner">
           <button className="logo" type="button" onClick={() => router.go('home')} aria-label="StreamFlix home">
-            STREAM<span>FLIX</span>
+            <img className="logo__mark" src="/brand/logo-96.png" alt="" width="22" height="46" />
+            <span className="logo__word">STREAM<i>FLIX</i></span>
           </button>
 
           <BrainNav
@@ -383,6 +396,15 @@ function Shell() {
             >
               <span className="kbd-only">⌘K</span>
               <span className="touch-only" aria-hidden="true">⌕</span>
+            </button>
+            <button
+              className="icon-btn surprise-btn"
+              type="button"
+              onClick={surpriseMe}
+              aria-label="Surprise me — play something random"
+              title="Surprise me"
+            >
+              🎲
             </button>
             <button
               className="icon-btn icon-badge collections-btn"
@@ -579,6 +601,14 @@ function Shell() {
               setActivityTab('downloads');
               setActivityOpen(true);
             },
+          },
+          {
+            id: 'cmd:surprise',
+            label: 'Surprise me',
+            meta: 'Roll the dice and open a random title',
+            glyph: '🎲',
+            badge: 'app',
+            run: surpriseMe,
           },
           {
             id: 'cmd:collections',
@@ -796,7 +826,7 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe }) {
   const likedGenres = (() => {
     const scores = {};
     Object.entries(library.ratings || {}).forEach(([id, value]) => {
@@ -838,6 +868,9 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
           <div className="hero-cta">
             <button className="btn btn-red btn-lg" onClick={() => openTitle(featured[0] || catalog[0])}>▶ {t('hero.play')}</button>
             <button className="btn btn-ghost btn-lg" onClick={() => go('plans')}>{t('hero.plans')}</button>
+            <button className="btn btn-ghost btn-lg hero-dice" type="button" onClick={() => surpriseMe?.()}>
+              🎲 Surprise me
+            </button>
           </div>
           <p className="hero-hint">
             {t('hero.hint')}

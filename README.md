@@ -27,6 +27,8 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Brand | Supplied S-mark artwork drives the header lockup, splash, app icons and favicon. |
+| Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
 | Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
 | Title pages | Poster tap opens a sheet with synopsis, cast, actions (play/list/rate/collection/download), resume bar and similar titles. |
@@ -252,6 +254,31 @@ rows* toggle and a ratings counter with a clear action.
 
 ---
 
+## Brand
+
+The red **S** mark (supplied artwork) is the app's identity now:
+
+* **Header lockup** — mark + `STREAMFLIX` wordmark, mark glowing softly, animated in on first paint.
+* **Cold-start splash** — lives in `index.html` (not React), so it paints before the bundle and can
+  never be knocked out by a re-render; it fades after ~1 s and is skipped entirely for reduced
+  motion, Lite mode, or any revisit in the same session.
+* **Icons** — `public/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, plus
+  `brand/apple-touch-icon.png` and a 32 px favicon, all generated from the artwork with a dark
+  rounded plate and a red glow.
+* **In-app touches** — the mark appears in the What's New header, and the service worker precaches
+  every brand asset so offline launches stay branded.
+* Source files: `public/brand/logo-512.png`, `logo-256.png`, `logo-96.png`, `logo-64.png`.
+
+| Splash | Header |
+|---|---|
+| ![Splash](./docs/splash.png) | ![Header](./docs/logo-header.png) |
+
+**Surprise me** — a 🎲 in the header, the palette command *Surprise me*, and a hero button roll a
+random title from the active profile's catalogue and open its sheet (never repeating the one already
+on screen).
+
+---
+
 ## Live TV guide
 
 The Live tab now carries a working **EPG** under its signal test:
@@ -404,7 +431,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.10.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.11.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -468,6 +495,7 @@ streamflix/
         ├── TitleSheet.jsx + .css    # pre-play detail sheet (synopsis, cast, actions, similar)
         ├── TvGuide.jsx + .css       # six-channel EPG for the Live tab
         ├── ../lib/epg.js            # deterministic schedule builder
+        ├── ../../public/brand/      # logo + apple touch icon derived from the supplied artwork
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 

@@ -1,6 +1,6 @@
 self.__PRECACHE__ = [];
 /* StreamFlix service worker — offline app shell + asset cache */
-const VERSION = 'streamflix-v2.5.0';
+const VERSION = 'streamflix-v2.11.0';
 const PRECACHE = self.__PRECACHE__ || [];
 const SHELL = [
   '/',
@@ -8,6 +8,11 @@ const SHELL = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/brand/logo-96.png',
+  '/brand/logo-512.png',
+  '/brand/apple-touch-icon.png',
+  '/brand/favicon-32.png',
   ...PRECACHE,
 ];
 

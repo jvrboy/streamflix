@@ -74,14 +74,30 @@ img { display: block; max-width: 100%; }
   border: 0;
   background: none;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 900;
   letter-spacing: .06em;
   font-size: 22px;
   color: var(--accent);
   cursor: pointer;
   transition: transform 260ms cubic-bezier(.2,1.3,.3,1), filter 200ms ease;
+  animation: logo-in 620ms cubic-bezier(.2,1.1,.3,1) both;
+}
+@keyframes logo-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.96); }
+  to { opacity: 1; transform: none; }
 }
 .logo:hover { transform: scale(1.03); filter: brightness(1.15); }
+.logo__mark {
+  width: auto;
+  height: 26px;
+  display: block;
+  filter: drop-shadow(0 0 10px rgba(229, 9, 20, .45));
+}
+.logo__word { color: var(--accent); }
+.logo__word i { font-style: normal; color: #fff; }
 .logo span { color: #fff; }
 
 .topbar-right {
@@ -809,3 +825,12 @@ img { display: block; max-width: 100%; }
   .gift { flex-direction: column; align-items: stretch; }
   .gift__form input { flex: 1; width: auto; }
 }
+
+
+/* ── surprise me ─────────────────────────────────────────────── */
+.surprise-btn { font-size: 13px; line-height: 1; }
+.surprise-btn:hover { transform: rotate(-8deg) scale(1.08); }
+.hero-dice { gap: 6px; }
+
+/* ── brand mark in the What's New header ─────────────────────── */
+.wn__mark { width: 18px; height: auto; margin-right: 8px; vertical-align: -3px; }

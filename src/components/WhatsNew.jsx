@@ -29,7 +29,7 @@ export default function WhatsNew({ open, onClose }) {
         <header className="wn__head">
           <div>
             <p className="eyebrow">Release notes</p>
-            <h2>What's new</h2>
+            <h2><img className="wn__mark" src="/brand/logo-96.png" alt="" />What's new</h2>
             <p className="wn__sub">You're running v{APP_VERSION} — the newest build.</p>
           </div>
           <button type="button" className="wn__close" onClick={onClose} aria-label="Close release notes">✕</button>

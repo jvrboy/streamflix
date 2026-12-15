@@ -4,16 +4,122 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>StreamFlix — Watch Movies &amp; Shows</title>
-    <meta name="description" content="StreamFlix — a Netflix-style streaming demo with PIN profiles, downloads, watch parties and a fullscreen player." />
+    <meta name="description" content="StreamFlix — a Netflix-style streaming demo with PIN profiles, downloads, watch parties, a live TV guide and a fullscreen player." /><meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#08080a" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="mask-icon" href="/brand/logo-96.png" color="#e50914" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="StreamFlix" />
+
+    <style>
+      /* ── branded cold-start splash (paints before the bundle) ── */
+      #sf-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 400;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        background: radial-gradient(70% 60% at 50% 42%, #15100f 0%, #08080a 62%, #050506 100%);
+        transition: opacity 420ms ease, transform 420ms ease;
+      }
+      #sf-splash[data-leaving] { opacity: 0; transform: scale(1.02); pointer-events: none; }
+      #sf-splash .sf-glow {
+        position: absolute;
+        width: 320px; height: 320px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(229, 9, 20, 0.35), transparent 65%);
+        filter: blur(28px);
+        animation: sf-breathe 2.4s ease-in-out infinite;
+      }
+      @keyframes sf-breathe {
+        0%, 100% { opacity: .55; transform: scale(.94); }
+        50% { opacity: 1; transform: scale(1.06); }
+      }
+      #sf-splash img {
+        position: relative;
+        width: 96px; height: auto;
+        filter: drop-shadow(0 8px 30px rgba(229, 9, 20, .55));
+        animation: sf-mark 900ms cubic-bezier(.2,1.1,.3,1) both;
+      }
+      @keyframes sf-mark {
+        0% { opacity: 0; transform: translateY(10px) scale(.86); }
+        55% { opacity: 1; }
+        100% { opacity: 1; transform: none; }
+      }
+      #sf-splash p {
+        position: relative;
+        margin: 0;
+        font: 900 15px/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        letter-spacing: .28em;
+        color: #e50914;
+        animation: sf-word 700ms ease-out 140ms both;
+      }
+      #sf-splash p span { color: #fff; }
+      @keyframes sf-word {
+        from { opacity: 0; letter-spacing: .5em; }
+        to { opacity: 1; letter-spacing: .28em; }
+      }
+      #sf-splash .sf-bar {
+        position: relative;
+        width: 108px; height: 2px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .12);
+        overflow: hidden;
+      }
+      #sf-splash .sf-bar i {
+        display: block; height: 100%; width: 40%;
+        border-radius: 999px;
+        background: #e50914;
+        animation: sf-load 1s cubic-bezier(.4,0,.2,1) both;
+      }
+      @keyframes sf-load { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #sf-splash { animation: none; }
+        #sf-splash img, #sf-splash p, #sf-splash .sf-bar i, #sf-splash .sf-glow { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="sf-splash" aria-hidden="true">
+      <span class="sf-glow"></span>
+      <img src="/brand/logo-512.png" alt="" width="96" height="200" />
+      <p>STREAM<span>FLIX</span></p>
+      <span class="sf-bar"><i></i></span>
+    </div>
+    <script>
+      // Hide the splash the first time the bundle is ready — once per session,
+      // never for reduced-motion or lite mode. Runs without waiting for React.
+      (function () {
+        var el = document.getElementById('sf-splash');
+        if (!el) return;
+        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var lite = false;
+        try {
+          var raw = localStorage.getItem('streamflix.settings.v1');
+          lite = !!(raw && JSON.parse(raw).lite);
+        } catch (error) {}
+        var seen = false;
+        try {
+          seen = sessionStorage.getItem('streamflix.splashed') === '1';
+          sessionStorage.setItem('streamflix.splashed', '1');
+        } catch (error) {}
+        var finish = function () {
+          el.setAttribute('data-leaving', '');
+          setTimeout(function () { el.remove(); }, 460);
+        };
+        if (reduced || lite || seen) {
+          el.remove();
+          return;
+        }
+        setTimeout(finish, 1000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
