@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.7.0',
+    date: '15 Dec 2026',
+    title: 'Your story: a sixth tab with stats and badges',
+    items: [
+      { icon: '◭', text: 'New Story tab (press 6) with minutes watched, titles started, finished and ratings given.' },
+      { icon: '◫', text: 'Genre mix bars weighted by real watch time, plus a last-7-days activity chart.' },
+      { icon: '▤', text: 'Top titles ranked by completion — tap any row to jump straight back into it.' },
+      { icon: '🏅', text: 'Eight badges (First play, Finisher, Binge, Explorer, Critic, Night owl, Curator, Off the grid) with a progress ring.' },
+      { icon: '⚡', text: 'Everything is computed on-device from your library — nothing leaves the browser.' },
+      { icon: '⚙', text: 'Story added to the tab router, bottom dock, swipe order and command palette automatically.' },
+    ],
+  },
   {
     version: '2.6.0',
     date: '15 Dec 2026',

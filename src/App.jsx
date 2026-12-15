@@ -25,6 +25,7 @@ import PinPad from './components/PinPad';
 import MiniPlayer from './components/MiniPlayer';
 import PartyPanel from './components/PartyPanel';
 import SearchOverlay from './components/SearchOverlay';
+import StatsTab from './components/StatsTab';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
@@ -451,6 +452,7 @@ function Shell() {
           {router.active === 'plans' && <PlansTab {...tabProps} />}
           {router.active === 'profiles' && <ProfilesTab {...tabProps} />}
           {router.active === 'live' && <LiveTab {...tabProps} />}
+          {router.active === 'stats' && <StatsTab {...tabProps} />}
         </TabView>
       </main>
 

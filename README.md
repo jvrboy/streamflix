@@ -27,6 +27,7 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Story | Sixth tab: watch-time minutes, genre mix, 7-day chart, top titles and 8 badges, all computed on-device. |
 | Discover | Search overlay (⌘F) with fuzzy ranking, genre chips, recents; 👍/👎 ratings feeding a “For you” shelf. |
 | Watch party | Rooms with invite links, cross-tab playback sync over BroadcastChannel and live reactions. |
 | PWA | Installable, offline app shell, maskable icons and app shortcuts. |
@@ -42,16 +43,16 @@ Five tabs (`Home · Browse · Plans · Profiles · Live`) share one model in `sr
 
 | Piece | File | What it does |
 |---|---|---|
-| Tab model | `navigation/tabs.js` | One array drives the nav, the dock, the palette and the keyboard map (glyph, hint, key `1–5`). |
+| Tab model | `navigation/tabs.js` | One array drives the nav, the dock, the palette and the keyboard map (glyph, hint, key `1–6`). |
 | Router | `navigation/useTabRouter.js` | Hash routes (`#/home` … `#/live`), View Transitions with a 380 ms skip budget, a 900 ms safety release, queued intents, per-tab scroll restore, and `replace: true` history sync so back/forward stay clean. |
 | Nav bar | `components/BrainNav.jsx` | Gooey SVG-filter pill bar with a morphing indicator, roving tabindex, `variant="top"` (header) and `variant="bottom"` (mobile dock). |
 | Palette | `components/CommandPalette.jsx` | `⌘K` / `Ctrl+K` / `/` — fuzzy search over tabs, commands, plans and titles; arrows + Enter. |
 | Panel | `components/TabView.jsx` | `role="tabpanel"`, direction-aware View Transition, keyframe fallback, pointer-swipe to change tab. |
 
-**Shortcuts:** `1`–`5` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘F` / `/` search · `⌘,` / `?` settings · `Esc` closes ·
+**Shortcuts:** `1`–`6` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘F` / `/` search · `⌘,` / `?` settings · `Esc` closes ·
 swipe on touch · optional vim keys `h`/`l` (tab) and `j`/`k` (scroll). Bare-key shortcuts are
 suppressed while a dialog (PIN pad, player, drawer) is open — the player is a real
-`role="dialog" aria-modal="true"` now, so `1`–`5` no longer switch tabs behind it.
+`role="dialog" aria-modal="true"` now, so `1`–`6` no longer switch tabs behind it.
 
 **In the player:** `Space`/`K` play · `←/→` skip interval · `↑/↓` volume · `M` mute · `F` fullscreen ·
 `C` captions · `P` picture-in-picture · `[`/`]` speed · `?` shortcut map · `Esc` leave fullscreen.
@@ -60,9 +61,29 @@ suppressed while a dialog (PIN pad, player, drawer) is open — the player is a 
 |---|---|---|
 | ![Home](./docs/tab-home.png) | ![Browse](./docs/tab-browse.png) | ![Plans](./docs/tab-plans.png) |
 
-| Profiles | Live | Command palette |
+| Profiles | Live | Story |
 |---|---|---|
-| ![Profiles](./docs/tab-profiles.png) | ![Live](./docs/tab-live.png) | ![Palette](./docs/command-palette.png) |
+| ![Profiles](./docs/tab-profiles.png) | ![Live](./docs/tab-live.png) | ![Story](./docs/story.png) |
+
+| Command palette | Story on a phone |
+|---|---|
+| ![Palette](./docs/command-palette.png) | ![Story mobile](./docs/story-mobile.png) |
+
+---
+
+## Your story — the sixth tab
+
+Press `6` (or pick **Story** in the dock) for an on-device wrap-up of your viewing:
+
+* **Headline numbers** — minutes watched (weighted by real progress × runtime), titles started,
+  titles finished and ratings given, each rendered with the odometer `Counter`.
+* **Genre mix** — share of watch time per genre, animated bars sorted by weight.
+* **Last 7 days** — a small bar chart of titles touched, bucketed from library timestamps.
+* **Top titles** — ranked by completion; tap a row to jump back into the title.
+* **Eight badges** — First play, Finisher, Binge, Explorer, Critic, Night owl, Curator, Off the
+  grid, with a progress ring in the header (`2/8` … `8/8`).
+* Nothing is uploaded: every figure is derived from `streamflix.library.v1` at render time, and a
+  fresh profile gets a friendly empty state instead of zeros for days.
 
 ---
 
@@ -314,7 +335,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.6.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.7.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -373,6 +394,7 @@ streamflix/
         ├── Diagnostics.jsx          # live fps / GPU / storage readout
         ├── WhatsNew.jsx + .css      # release notes modal
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe
+        ├── StatsTab.jsx + .css      # Story tab: watch stats, genre mix, badges
         └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 
