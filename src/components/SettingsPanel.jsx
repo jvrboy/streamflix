@@ -368,6 +368,22 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
             <Row title="Kids mode" hint="Locks everything to 13+ and below.">
               <Switch label="Kids mode" checked={s.kidsMode} onChange={v => s.set('kidsMode', v)} />
             </Row>
+            <Row title="Personalised rows" hint="Builds “For you” from your 👍 / 👎 ratings.">
+              <Switch label="Personalised rows" checked={s.personalised !== false} onChange={v => s.set('personalised', v)} />
+            </Row>
+            <Row title="Ratings" hint={`${library.ratedCount} title${library.ratedCount === 1 ? '' : 's'} rated`}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  library.clearRatings();
+                  notify?.('Ratings cleared');
+                }}
+                disabled={!library.ratedCount}
+              >
+                Clear ratings
+              </button>
+            </Row>
             <Row title="Hover previews" hint="Plays a muted clip when you hover a poster.">
               <Switch label="Hover previews" checked={s.previews} onChange={v => s.set('previews', v)} />
             </Row>

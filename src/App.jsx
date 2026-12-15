@@ -24,6 +24,7 @@ import ProfileMenu from './components/ProfileMenu';
 import PinPad from './components/PinPad';
 import MiniPlayer from './components/MiniPlayer';
 import PartyPanel from './components/PartyPanel';
+import SearchOverlay from './components/SearchOverlay';
 import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
@@ -44,6 +45,7 @@ function Shell() {
   const [activityTab, setActivityTab] = useState('downloads');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
   const unlocked = useRef(new Set());
@@ -95,9 +97,14 @@ function Shell() {
         return;
       }
       if (!typing && !event.metaKey && !event.ctrlKey && document.querySelector('[aria-modal="true"]')) return;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
       if (!typing && settings.singleKey && event.key === '/') {
         event.preventDefault();
-        setPaletteOpen(true);
+        setSearchOpen(true);
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key === ',') {
@@ -294,6 +301,7 @@ function Shell() {
     notifications,
     activeProfileHandle: profileHandle,
     pushEvent,
+    notify,
     catalog: visibleCatalog,
     featured: visibleFeatured,
     t,
@@ -322,7 +330,13 @@ function Shell() {
               placeholder={t('search.placeholder')}
               value={search}
               onChange={e => onSearchChange(e.target.value)}
-              aria-label="Search titles"
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  setSearchOpen(true);
+                }
+              }}
+              aria-label="Search titles — press Enter for the search overlay"
             />
             <button
               className="icon-btn palette-btn"
@@ -510,6 +524,25 @@ function Shell() {
             },
           },
           {
+            id: 'cmd:search',
+            label: 'Search titles',
+            meta: 'Fuzzy search with genre filters and ratings',
+            glyph: '⌕',
+            badge: 'app',
+            run: () => setSearchOpen(true),
+          },
+          {
+            id: 'cmd:ratings',
+            label: `Clear my ratings (${library.ratedCount})`,
+            meta: 'Forgets every 👍/👎 and resets For you',
+            glyph: '👍',
+            badge: 'app',
+            run: () => {
+              library.clearRatings();
+              notify('Ratings cleared — For you will rebuild');
+            },
+          },
+          {
             id: 'cmd:kids',
             label: `${settings.kidsMode ? 'Turn off' : 'Turn on'} kids mode`,
             meta: 'Filters everything to 13+ and below',
@@ -589,6 +622,18 @@ function Shell() {
         }}
       />
 
+      <SearchOverlay
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        catalog={visibleCatalog}
+        initialQuery={search}
+        onOpen={openTitle}
+        ratings={library.ratings}
+        onRate={library.rate}
+        library={library}
+        notify={notify}
+      />
+
       <PartyPanel open={partyOpen} onClose={() => setPartyOpen(false)} notify={notify} />
 
       <ActivityPanel
@@ -656,7 +701,24 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured }) {
+function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify }) {
+  const likedGenres = (() => {
+    const scores = {};
+    Object.entries(library.ratings || {}).forEach(([id, value]) => {
+      const item = catalog.find(entry => entry.id === id);
+      if (!item) return;
+      scores[item.genre] = (scores[item.genre] || 0) + (value === 'up' ? 2 : -1);
+    });
+    return Object.entries(scores)
+      .filter(([, value]) => value > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => name);
+  })();
+  const forYou = settings.personalised === false
+    ? []
+    : catalog
+      .filter(item => likedGenres.includes(item.genre) && library.ratings?.[item.id] !== 'down')
+      .slice(0, 10);
   const continuing = catalog
     .filter(item => (library.progress[item.id] || 0) > 0.02 && (library.progress[item.id] || 0) < 0.97)
     .sort((a, b) => (library.updated[b.id] || 0) - (library.updated[a.id] || 0))
@@ -722,8 +784,16 @@ function HomeTab({ isMobile, openTitle, go, tier, showAds, settings, library, to
         <div className="stat"><Counter value={98} fontSize={34} fontWeight={800} suffix="%" /><span className="stat-label">Satisfaction</span></div>
       </section>
 
-      {(continuing.length > 0 || listed.length > 0) && (
+      {(continuing.length > 0 || listed.length > 0 || forYou.length > 0) && (
         <section className="shelves">
+          {forYou.length > 0 && (
+            <Shelf
+              title="For you"
+              hint={`because you liked ${likedGenres.slice(0, 2).join(' · ')}`}
+              items={forYou}
+              onOpen={openTitle}
+            />
+          )}
           {continuing.length > 0 && (
             <Shelf
               title="Continue watching"
@@ -831,7 +901,7 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
 }
 
 /* ──────────────────────────── BROWSE ──────────────────────────── */
-function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t }) {
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, library, toggleListItem, toggleDownload, settings, t, notify }) {
   const [hovered, setHovered] = React.useState(null);
   return (
     <section className="browse">
@@ -894,6 +964,23 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
                   />
                 )}
                 <span className="card-age" title={`Rated ${item.maturity}+`}>{item.maturity}+</span>
+                <div className="card-rate">
+                  {['up', 'down'].map(direction => (
+                    <button
+                      key={direction}
+                      type="button"
+                      data-on={library.ratings?.[item.id] === direction || undefined}
+                      aria-label={`${direction === 'up' ? 'Like' : 'Dislike'} ${item.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        library.rate(item.id, direction);
+                        notify?.(`${item.title} ${direction === 'up' ? 'liked' : 'disliked'}`);
+                      }}
+                    >
+                      {direction === 'up' ? '👍' : '👎'}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   className="card-dl-btn"

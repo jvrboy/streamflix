@@ -27,6 +27,7 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
+| Discover | Search overlay (⌘F) with fuzzy ranking, genre chips, recents; 👍/👎 ratings feeding a “For you” shelf. |
 | Watch party | Rooms with invite links, cross-tab playback sync over BroadcastChannel and live reactions. |
 | PWA | Installable, offline app shell, maskable icons and app shortcuts. |
 | Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, pre-roll + mid-roll ads on Free. | — |
@@ -47,7 +48,7 @@ Five tabs (`Home · Browse · Plans · Profiles · Live`) share one model in `sr
 | Palette | `components/CommandPalette.jsx` | `⌘K` / `Ctrl+K` / `/` — fuzzy search over tabs, commands, plans and titles; arrows + Enter. |
 | Panel | `components/TabView.jsx` | `role="tabpanel"`, direction-aware View Transition, keyframe fallback, pointer-swipe to change tab. |
 
-**Shortcuts:** `1`–`5` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘,` / `?` settings · `Esc` closes ·
+**Shortcuts:** `1`–`5` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘F` / `/` search · `⌘,` / `?` settings · `Esc` closes ·
 swipe on touch · optional vim keys `h`/`l` (tab) and `j`/`k` (scroll). Bare-key shortcuts are
 suppressed while a dialog (PIN pad, player, drawer) is open — the player is a real
 `role="dialog" aria-modal="true"` now, so `1`–`5` no longer switch tabs behind it.
@@ -76,7 +77,7 @@ data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
 | Appearance | **Theme** (Midnight · Neon · Cinema · Mono), **accent** (red · violet · cyan · phosphor), **motion** (full / calm / off — off disables View Transitions), **density**, **text size** (90 / 100 / 112 %), **high contrast**, **solid surfaces** |
 | Language & region | **English · isiZulu · Afrikaans**, **open on** last tab vs. Home |
 | Playback | autoplay next, **skip interval** (5s / 10s / 30s), **auto-hide controls** (2s / 3s / 5s / never), **start in fullscreen**, skip intros, quality cap, speed (0.75×–1.5×), **sleep timer** (off / 15 / 30 / 45 min), **audio track** (EN / ZU / AF), audio description, subtitles + caption size |
-| Content | **maturity limit** (All / 13+ / 16+ / 18+), **kids mode** (hard ceiling at 13+), hover previews |
+| Content | **maturity limit** (All / 13+ / 16+ / 18+), **kids mode** (hard ceiling at 13+), **personalised rows**, **ratings counter + clear**, hover previews |
 | Downloads | quality (720p / 1080p / 4K), **Wi-Fi only**, storage + clear |
 | Keyboard | single-key shortcuts on/off, **vim keys** |
 | Performance | **Lite mode** — drops every WebGL backdrop and caps quality at 720p |
@@ -204,6 +205,27 @@ pseudo-element animations, so it applies to the native API and the keyframe fall
 
 ---
 
+## Search & ratings
+
+`⌘F`, `/`, or pressing **Enter** in the header field opens the search overlay:
+
+* **Fuzzy ranking** — exact title › starts-with › contains › genre › subtitle › quality › year.
+* **Genre chips** with live result counts, plus a “nothing matched” state.
+* **Inline actions** — 👍 / 👎 straight from a result, and badges for *In My List* / *Downloaded*.
+* **Keyboard first** — `↑`/`↓` move, `↵` opens, `Esc` closes; mouse hover keeps the selection in sync.
+* **Recent searches** persist per device (`streamflix.searches.v1`) and can be cleared.
+
+Ratings live in the library (`streamflix.library.v1`) and feed the **“For you”** shelf on Home: liked
+genres are scored +2, dislikes −1, and disliked titles are filtered out. Rate from a browse card
+(hover), the search overlay, or the player header. **Settings → Content** carries a *Personalised
+rows* toggle and a ratings counter with a clear action.
+
+| Search overlay | For you |
+|---|---|
+| ![Search](./docs/search-overlay.png) | ![For you](./docs/for-you.png) |
+
+---
+
 ## Watch parties
 
 Start a room from the 👥 header button, share `?party=CODE`, and every tab in the room follows the
@@ -292,7 +314,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.5.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.6.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -347,6 +369,7 @@ streamflix/
         ├── PinPad.jsx + .css        # 4-digit PIN gate
         ├── MiniPlayer.jsx + .css    # persistent corner player
         ├── PartyPanel.jsx + .css    # watch-party drawer (code, members, reactions)
+        ├── SearchOverlay.jsx + .css # ⌘F search: ranking, genre chips, recents, ratings
         ├── Diagnostics.jsx          # live fps / GPU / storage readout
         ├── WhatsNew.jsx + .css      # release notes modal
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe

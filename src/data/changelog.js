@@ -1,6 +1,19 @@
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.6.0',
+    date: '15 Dec 2026',
+    title: 'Discover: search overlay and ratings',
+    items: [
+      { icon: '⌕', text: 'Search overlay (⌘F, / or Enter in the header field): fuzzy matching on title, genre, year and quality.' },
+      { icon: '◫', text: 'Genre filter chips, result counts, inline 👍/👎, My List and download badges, keyboard ↑/↓/↵ navigation.' },
+      { icon: '🕘', text: 'Recent searches are remembered on the device and can be cleared in one tap.' },
+      { icon: '👍', text: 'Rate any title from the search overlay, the browse cards or the player header.' },
+      { icon: '✦', text: 'New “For you” shelf on Home built from the genres you like — dislikes are excluded.' },
+      { icon: '⚙', text: 'Settings → Content: personalised rows toggle and a ratings counter with clear action.' },
+    ],
+  },
   {
     version: '2.5.0',
     date: '15 Dec 2026',

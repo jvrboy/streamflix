@@ -46,7 +46,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const settings = useSettings();
   const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
   const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
-  const { progress, setProgress, downloads } = useLibrary();
+  const { progress, setProgress, downloads, ratings, rate } = useLibrary();
   const party = useParty();
   const download = itemId ? downloads[itemId] : null;
 
@@ -433,6 +433,26 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           </span>
         </div>
         <div className="player-head__actions">
+          {itemId && (
+            <div className="pl-rate">
+              {['up', 'down'].map(direction => (
+                <button
+                  key={direction}
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  data-on={(progress && undefined) || undefined}
+                  data-rated={ratings[itemId] === direction || undefined}
+                  aria-label={`${direction === 'up' ? 'Like' : 'Dislike'} ${title}`}
+                  onClick={() => {
+                    rate(itemId, direction);
+                    flash(ratings[itemId] === direction ? 'Rating removed' : direction === 'up' ? 'Liked' : 'Disliked');
+                  }}
+                >
+                  {direction === 'up' ? '👍' : '👎'}
+                </button>
+              ))}
+            </div>
+          )}
           {onMinimize && (
             <button className="btn btn-ghost" onClick={onMinimize} title="Keep playing in the mini player">
               ▁ Minimize

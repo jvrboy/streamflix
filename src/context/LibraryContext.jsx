@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 const STORAGE_KEY = 'streamflix.library.v1';
 const CHANNEL = 'streamflix-library';
 
-const EMPTY = { list: [], progress: {}, updated: {}, downloads: {} };
+const EMPTY = { list: [], progress: {}, updated: {}, downloads: {}, ratings: {} };
 
 const LibraryContext = createContext(null);
 
@@ -18,6 +18,7 @@ function load() {
       progress: parsed.progress && typeof parsed.progress === 'object' ? parsed.progress : {},
       updated: parsed.updated && typeof parsed.updated === 'object' ? parsed.updated : {},
       downloads: parsed.downloads && typeof parsed.downloads === 'object' ? parsed.downloads : {},
+      ratings: parsed.ratings && typeof parsed.ratings === 'object' ? parsed.ratings : {},
     };
   } catch (error) {
     return EMPTY;
@@ -135,6 +136,20 @@ export function LibraryProvider({ children }) {
     setState(current => ({ ...current, downloads: {} }));
   }, []);
 
+  /** rate(itemId, 'up' | 'down' | null) — null clears the rating. */
+  const rate = useCallback((itemId, value) => {
+    setState(current => {
+      const next = { ...current.ratings };
+      if (!value || next[itemId] === value) delete next[itemId];
+      else next[itemId] = value;
+      return { ...current, ratings: next };
+    });
+  }, []);
+
+  const clearRatings = useCallback(() => {
+    setState(current => ({ ...current, ratings: {} }));
+  }, []);
+
   // advance every in-flight transfer twice a second
   useEffect(() => {
     const timer = setInterval(() => {
@@ -159,6 +174,10 @@ export function LibraryProvider({ children }) {
       progress: state.progress,
       updated: state.updated,
       downloads: state.downloads,
+      ratings: state.ratings,
+      ratedCount: Object.keys(state.ratings).length,
+      rate,
+      clearRatings,
       count: state.list.length,
       downloadCount: Object.keys(state.downloads).length,
       readyCount: Object.values(state.downloads).filter(d => d.state === 'ready').length,
@@ -187,6 +206,8 @@ export function LibraryProvider({ children }) {
       resumeDownload,
       removeDownload,
       clearDownloads,
+      rate,
+      clearRatings,
     ]
   );
 

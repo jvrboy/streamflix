@@ -1,0 +1,233 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import './SearchOverlay.css';
+
+const RECENT_KEY = 'streamflix.searches.v1';
+
+const readRecent = () => {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 6) : [];
+  } catch (error) {
+    return [];
+  }
+};
+
+const score = (item, query) => {
+  const q = query.toLowerCase();
+  const title = item.title.toLowerCase();
+  if (title === q) return 100;
+  if (title.startsWith(q)) return 80;
+  if (title.includes(q)) return 60;
+  if (item.genre.toLowerCase().includes(q)) return 40;
+  if (item.subtitle.toLowerCase().includes(q)) return 25;
+  if (item.quality.toLowerCase().includes(q)) return 15;
+  if (String(item.year).includes(q)) return 12;
+  return 0;
+};
+
+export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings, onRate, library, notify, initialQuery = '' }) {
+  const [query, setQuery] = useState('');
+  const [genre, setGenre] = useState('all');
+  const [active, setActive] = useState(0);
+  const [recent, setRecent] = useState(readRecent);
+  const inputRef = useRef(null);
+
+  const genres = useMemo(() => ['all', ...Array.from(new Set(catalog.map(item => item.genre)))], [catalog]);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery(initialQuery || '');
+    setActive(0);
+    const timer = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, [open, initialQuery]);
+
+  const results = useMemo(() => {
+    const q = query.trim();
+    return catalog
+      .filter(item => (genre === 'all' ? true : item.genre === genre))
+      .map(item => ({ item, s: q ? score(item, q) : 1 }))
+      .filter(row => row.s > 0)
+      .sort((a, b) => b.s - a.s || a.item.title.localeCompare(b.item.title))
+      .map(row => row.item);
+  }, [catalog, query, genre]);
+
+  useEffect(() => {
+    setActive(current => Math.min(current, Math.max(0, results.length - 1)));
+  }, [results.length]);
+
+  const remember = (term) => {
+    const clean = term.trim();
+    if (!clean) return;
+    const next = [clean, ...recent.filter(item => item.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+    setRecent(next);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch (error) {
+      /* ignore */
+    }
+  };
+
+  const openResult = (item) => {
+    remember(query);
+    onOpen(item);
+    onClose();
+  };
+
+  if (!open) return null;
+
+  const onKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActive(current => Math.min(results.length - 1, current + 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive(current => Math.max(0, current - 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const pick = results[active];
+      if (pick) openResult(pick);
+    }
+  };
+
+  return (
+    <div className="search-backdrop" onPointerDown={onClose}>
+      <div
+        className="search-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search titles"
+        onPointerDown={event => event.stopPropagation()}
+        onKeyDown={onKeyDown}
+      >
+        <div className="search-field">
+          <span aria-hidden="true">⌕</span>
+          <input
+            ref={inputRef}
+            value={query}
+            placeholder="Titles, genres, years, quality…"
+            aria-label="Search titles"
+            onChange={(event) => setQuery(event.target.value)}
+            onBlur={() => remember(query)}
+          />
+          {query && (
+            <button type="button" className="search-clear" onClick={() => setQuery('')} aria-label="Clear search">✕</button>
+          )}
+          <kbd className="search-esc">Esc</kbd>
+        </div>
+
+        <div className="search-filters" role="tablist" aria-label="Filter by genre">
+          {genres.map(value => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={genre === value}
+              data-on={genre === value || undefined}
+              onClick={() => setGenre(value)}
+            >
+              {value === 'all' ? 'All genres' : value}
+            </button>
+          ))}
+        </div>
+
+        {!query && recent.length > 0 && (
+          <div className="search-recent">
+            <p>Recent</p>
+            <div>
+              {recent.map(term => (
+                <button key={term} type="button" onClick={() => setQuery(term)}>{term}</button>
+              ))}
+              <button
+                type="button"
+                className="search-recent__clear"
+                onClick={() => { setRecent([]); localStorage.removeItem(RECENT_KEY); }}
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
+        <p className="search-count">
+          {results.length} {results.length === 1 ? 'title' : 'titles'}
+          {query ? ` for “${query}”` : ''}
+          {genre !== 'all' ? ` · ${genre}` : ''}
+        </p>
+
+        <ul className="search-results" role="listbox" aria-label="Results">
+          {results.map((item, index) => {
+            const rating = ratings?.[item.id];
+            return (
+              <li key={item.id}>
+                <div
+                  role="option"
+                  tabIndex={0}
+                  aria-selected={index === active}
+                  className="search-row"
+                  data-active={index === active || undefined}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => openResult(item)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      openResult(item);
+                    }
+                  }}
+                >
+                  <img src={item.src} alt="" loading="lazy" />
+                  <span className="search-row__text">
+                    <strong>{item.title}</strong>
+                    <em>{item.subtitle} · {item.duration} · {item.maturity}+</em>
+                    <span className="search-row__badges">
+                      <i>{item.quality}</i>
+                      <i>{item.rating}</i>
+                      {library?.has?.(item.id) && <i className="is-list">In My List</i>}
+                      {library?.downloads?.[item.id]?.state === 'ready' && <i className="is-dl">Downloaded</i>}
+                    </span>
+                  </span>
+                  <span className="search-row__rate" onClick={event => event.stopPropagation()}>
+                    <button
+                      type="button"
+                      data-on={rating === 'up' || undefined}
+                      aria-label={`Like ${item.title}`}
+                      onClick={() => { onRate(item.id, 'up'); notify?.(`${item.title} liked`); }}
+                    >
+                      👍
+                    </button>
+                    <button
+                      type="button"
+                      data-on={rating === 'down' || undefined}
+                      aria-label={`Dislike ${item.title}`}
+                      onClick={() => { onRate(item.id, 'down'); notify?.(`${item.title} disliked`); }}
+                    >
+                      👎
+                    </button>
+                  </span>
+                  <span className="search-row__go" aria-hidden="true">↵</span>
+                </div>
+              </li>
+            );
+          })}
+          {!results.length && (
+            <li className="search-empty">
+              <strong>Nothing matched.</strong>
+              <span>Try a different spelling, or clear the genre filter.</span>
+            </li>
+          )}
+        </ul>
+
+        <footer className="search-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> open · <kbd>Esc</kbd> close</span>
+          <span>{catalog.length} titles in this profile’s catalogue</span>
+        </footer>
+      </div>
+    </div>
+  );
+}
