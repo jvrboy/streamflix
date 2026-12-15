@@ -46,6 +46,11 @@ export const DEFAULTS = {
   subtitles: false,
   subtitleSize: 'md', // sm | md | lg
   skipIntro: true,
+  skipSeconds: 10, // 5 | 10 | 30
+  hideDelay: 3, // seconds before controls fade (0 = never)
+  startFullscreen: false,
+  volume: 1,
+  muted: false,
   sleepTimer: 0, // minutes, 0 = off
   // performance
   lite: false,

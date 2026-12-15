@@ -73,12 +73,15 @@ const SHORTCUTS = [
   ['⌘K  ·  Ctrl K', 'Command palette'],
   ['/  ·  ⌘,', 'Search  ·  settings'],
   ['?', 'This list'],
-  ['Space', 'Play / pause in the player'],
-  ['← / →', 'Seek 10s'],
-  ['F  ·  M  ·  P', 'Fullscreen · mute · picture-in-picture'],
+  ['Space  ·  K', 'Play / pause in the player'],
+  ['← / →', 'Seek by your skip interval'],
+  ['↑ / ↓  ·  M', 'Volume up / down · mute'],
+  ['F  ·  C  ·  P', 'Fullscreen · captions · picture-in-picture'],
+  ['[  ·  ]', 'Playback speed down / up'],
+  ['⌘,', 'Settings drawer'],
   ['H  ·  L', 'Previous / next tab (vim keys)'],
   ['J  ·  K', 'Scroll down / up (vim keys)'],
-  ['⇧?', 'Open this settings drawer'],
+  ['?', 'Player shortcut map'],
 ];
 
 export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify }) {
@@ -227,6 +230,34 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
           <Group title="Playback" note="Applied the next time the player opens.">
             <Row title="Autoplay next" hint="Start the next title when one ends.">
               <Switch label="Autoplay next" checked={s.autoplay} onChange={v => s.set('autoplay', v)} />
+            </Row>
+            <Row title="Skip interval" hint="Used by the ⏪/⏩ buttons and the arrow keys.">
+              <Segmented
+                label="Skip interval"
+                value={String(s.skipSeconds)}
+                onChange={value => s.set('skipSeconds', Number(value))}
+                options={[
+                  { value: '5', label: '5s' },
+                  { value: '10', label: '10s' },
+                  { value: '30', label: '30s' },
+                ]}
+              />
+            </Row>
+            <Row title="Auto-hide controls" hint="Fade the player controls and cursor while playing.">
+              <Segmented
+                label="Auto-hide controls"
+                value={String(s.hideDelay)}
+                onChange={value => s.set('hideDelay', Number(value))}
+                options={[
+                  { value: '2', label: '2s' },
+                  { value: '3', label: '3s' },
+                  { value: '5', label: '5s' },
+                  { value: '0', label: 'Never' },
+                ]}
+              />
+            </Row>
+            <Row title="Start in fullscreen" hint="Open every title in the fullscreen stage.">
+              <Switch label="Start in fullscreen" checked={s.startFullscreen} onChange={v => s.set('startFullscreen', v)} />
             </Row>
             <Row title="Skip intros" hint="Jump past opening credits automatically.">
               <Switch label="Skip intros" checked={s.skipIntro} onChange={v => s.set('skipIntro', v)} />

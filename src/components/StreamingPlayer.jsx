@@ -3,6 +3,7 @@ import { useSubscription } from '../context/SubscriptionContext';
 import { useSettings } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
 import { AD_VIDEO } from '../data/catalog';
+import './StreamingPlayer.css';
 
 const CAPTIONS = [
   'The city never really sleeps — it just changes frequency.',
@@ -21,35 +22,76 @@ const fmt = (seconds) => {
 };
 
 const RANK = { '720p': 1, '1080p': 2, '4K': 3 };
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const CHAPTERS = [0, 0.32, 0.66, 1];
+
+const SHORTCUTS = [
+  ['Space / K', 'Play · pause'],
+  ['← / →', 'Seek by the skip interval'],
+  ['↑ / ↓', 'Volume up · down'],
+  ['M', 'Mute'],
+  ['F', 'Fullscreen'],
+  ['C', 'Captions on · off'],
+  ['P', 'Picture-in-picture'],
+  ['[ / ]', 'Playback speed'],
+  ['?', 'This panel'],
+  ['Esc', 'Exit fullscreen · close panel'],
+];
 
 export default function StreamingPlayer({ itemId, title, streamUrl, poster, onClose, onMinimize, onUpgrade, onNext }) {
   const { showAds, tier, maxQuality } = useSubscription();
-  const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription, lite } = useSettings();
+  const settings = useSettings();
+  const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
+  const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
   const { progress, setProgress, downloads } = useLibrary();
   const download = itemId ? downloads[itemId] : null;
 
+  const stageRef = useRef(null);
+  const wrapRef = useRef(null);
   const videoRef = useRef(null);
+  const seekRef = useRef(null);
+
   const [playingAd, setPlayingAd] = useState(showAds);
   const [skipIn, setSkipIn] = useState(5);
   const [midRollDone, setMidRollDone] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [buffered, setBuffered] = useState(0);
   const [cue, setCue] = useState(0);
   const [resumed, setResumed] = useState(false);
   const [ended, setEnded] = useState(false);
   const [sleepHit, setSleepHit] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [pseudoFs, setPseudoFs] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [error, setError] = useState(false);
+  const [dragging, setDragging] = useState(null);
+  const [hover, setHover] = useState(null);
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const [toast, setToast] = useState('');
+  const [nextIn, setNextIn] = useState(0);
   const watched = useRef(0);
+  const idleTimer = useRef(0);
+  const toastTimer = useRef(0);
+  const lastTap = useRef(0);
 
   const savedRatio = itemId ? progress[itemId] || 0 : 0;
   const activeSource = playingAd ? AD_VIDEO : streamUrl;
 
-  // quality actually available: settings cap ∩ plan cap
   const effectiveQuality = useMemo(() => {
     const planCap = maxQuality;
     const wanted = quality === 'auto' ? planCap : quality;
     return RANK[wanted] > RANK[planCap] ? planCap : wanted;
   }, [quality, maxQuality]);
+
+  const flash = useCallback((message) => {
+    setToast(message);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 900);
+  }, []);
 
   useEffect(() => {
     setPlayingAd(showAds);
@@ -57,13 +99,15 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     setMidRollDone(false);
     setEnded(false);
     setResumed(false);
+    setError(false);
+    setNextIn(0);
     setTime(0);
   }, [streamUrl, showAds]);
 
-  // ad skip countdown
+  // ── ad skip countdown ────────────────────────────────────────────
   useEffect(() => {
     if (!playingAd) return undefined;
-    const timer = setInterval(() => setSkipIn(s => (s > 0 ? s - 1 : 0)), 1000);
+    const timer = setInterval(() => setSkipIn(value => (value > 0 ? value - 1 : 0)), 1000);
     return () => clearInterval(timer);
   }, [playingAd]);
 
@@ -72,19 +116,73 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     if (v) v.play().catch(() => {});
   }, [activeSource]);
 
-  // playback speed from settings
   useEffect(() => {
     const v = videoRef.current;
     if (v) v.playbackRate = speed;
   }, [speed, activeSource]);
 
-  // subtitles: rotate demo cues while the main title is playing
+  // ── volume / mute persistence ────────────────────────────────────
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = volume;
+    v.muted = muted;
+  }, [volume, muted, activeSource]);
+
+  // ── captions rotation ────────────────────────────────────────────
   useEffect(() => {
     if (!subtitles || playingAd || !playing) return undefined;
-    const timer = setInterval(() => setCue(c => (c + 1) % CAPTIONS.length), 4200);
+    const timer = setInterval(() => setCue(index => (index + 1) % CAPTIONS.length), 4200);
     return () => clearInterval(timer);
   }, [subtitles, playingAd, playing]);
 
+  // ── fullscreen tracking ──────────────────────────────────────────
+  useEffect(() => {
+    const onFsChange = () => setFullscreen(document.fullscreenElement === stageRef.current);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen?.().catch(() => {});
+      return;
+    }
+    try {
+      await stage.requestFullscreen?.();
+    } catch (err) {
+      setPseudoFs(current => !current); // iOS Safari fallback
+    }
+  }, []);
+
+  // start in fullscreen if the setting says so
+  useEffect(() => {
+    if (!startFullscreen) return;
+    const timer = setTimeout(() => { toggleFullscreen(); }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── auto-hide controls ───────────────────────────────────────────
+  const bumpControls = useCallback(() => {
+    setIdle(false);
+    clearTimeout(idleTimer.current);
+    const delay = Number(hideDelay) > 0 ? Number(hideDelay) * 1000 : 0;
+    if (!delay) return;
+    idleTimer.current = setTimeout(() => {
+      const v = videoRef.current;
+      if (v && !v.paused) setIdle(true);
+    }, delay);
+  }, [hideDelay]);
+
+  useEffect(() => {
+    bumpControls();
+    return () => clearTimeout(idleTimer.current);
+  }, [bumpControls, playing, playingAd, showKeys, speedOpen]);
+
+  // ── transport ────────────────────────────────────────────────────
   const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -92,11 +190,30 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     else v.pause();
   }, []);
 
+  const seekTo = useCallback((seconds) => {
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(v.duration)) return;
+    v.currentTime = Math.max(0, Math.min(v.duration - 0.2, seconds));
+  }, []);
+
   const seekBy = useCallback((delta) => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.4, v.currentTime + delta));
-  }, []);
+    seekTo((v.currentTime || 0) + delta);
+    flash(`${delta > 0 ? '+' : ''}${delta}s`);
+  }, [flash, seekTo]);
+
+  const setVolume = useCallback((value) => {
+    const next = Math.max(0, Math.min(1, value));
+    settings.set('volume', Number(next.toFixed(2)));
+    if (next > 0 && muted) settings.set('muted', false);
+    flash(`Volume ${Math.round(next * 100)}%`);
+  }, [flash, muted, settings]);
+
+  const toggleMute = useCallback(() => {
+    settings.set('muted', !muted);
+    flash(!muted ? 'Muted' : 'Unmuted');
+  }, [flash, muted, settings]);
 
   const togglePip = useCallback(async () => {
     const v = videoRef.current;
@@ -104,18 +221,39 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await v.requestPictureInPicture();
-    } catch (error) {
+    } catch (err) {
       /* not supported */
     }
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else v.requestFullscreen?.().catch(() => {});
-  }, []);
+  const cycleSpeed = useCallback((direction) => {
+    const index = SPEEDS.indexOf(speed);
+    const next = SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (index < 0 ? 2 : index) + direction))];
+    settings.set('speed', next);
+    flash(`${next}× speed`);
+  }, [flash, settings, speed]);
 
+  const toggleCaptions = useCallback(() => {
+    settings.set('subtitles', !subtitles);
+    flash(!subtitles ? 'Captions on' : 'Captions off');
+  }, [flash, settings, subtitles]);
+
+  const retry = () => {
+    const v = videoRef.current;
+    setError(false);
+    if (!v) return;
+    v.load();
+    v.play().catch(() => {});
+  };
+
+  const replay = () => {
+    setEnded(false);
+    setNextIn(0);
+    seekTo(0);
+    videoRef.current?.play().catch(() => {});
+  };
+
+  // ── media events ─────────────────────────────────────────────────
   const handleLoadedMetadata = () => {
     const v = videoRef.current;
     if (!v) return;
@@ -134,6 +272,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     const v = videoRef.current;
     if (!v) return;
     setTime(v.currentTime);
+    if (v.buffered.length) setBuffered(v.buffered.end(v.buffered.length - 1));
     if (!v.paused) watched.current += 0.25;
     if (sleepTimer > 0 && !sleepHit && watched.current >= sleepTimer * 60) {
       v.pause();
@@ -145,7 +284,6 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
       lastSaved.current = now;
       setProgress(itemId, v.currentTime / v.duration);
     }
-    // mid-roll for the free tier, once, at the halfway point
     if (showAds && !midRollDone && v.duration > 30 && v.currentTime / v.duration > 0.5) {
       setMidRollDone(true);
       setSkipIn(5);
@@ -156,67 +294,103 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const handleEnded = () => {
     if (playingAd) {
       setPlayingAd(false);
-      return;
+      return undefined;
     }
     if (itemId) setProgress(itemId, 1);
     setEnded(true);
     if (autoplay && onNext) {
-      const timer = setTimeout(() => onNext(), 1200);
-      return () => clearTimeout(timer);
+      setNextIn(6);
+      return undefined;
     }
+    return undefined;
   };
 
-  // keyboard shortcuts while the player is open
+  // up-next countdown
+  useEffect(() => {
+    if (!nextIn) return undefined;
+    const timer = setInterval(() => {
+      setNextIn(current => {
+        if (current <= 1) {
+          clearInterval(timer);
+          onNext?.();
+          return 0;
+        }
+        return current - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [nextIn, onNext]);
+
+  // ── keyboard ─────────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (event) => {
       const el = event.target;
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) return;
-      switch (event.key) {
-        case ' ':
-          event.preventDefault();
-          togglePlay();
-          break;
-        case 'ArrowLeft':
-          event.preventDefault();
-          seekBy(-10);
-          break;
-        case 'ArrowRight':
-          event.preventDefault();
-          seekBy(10);
-          break;
-        case 'f':
-        case 'F':
-          toggleFullscreen();
-          break;
-        case 'm':
-        case 'M': {
-          const v = videoRef.current;
-          if (v) v.muted = !v.muted;
-          break;
-        }
-        case 'p':
-        case 'P':
-          togglePip();
-          break;
-        default:
-          break;
+      if (el && ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return;
+      const key = event.key;
+      if (key === ' ' || key === 'k' || key === 'K') {
+        event.preventDefault();
+        togglePlay();
+      } else if (key === 'ArrowLeft') {
+        event.preventDefault();
+        seekBy(-skipSeconds);
+      } else if (key === 'ArrowRight') {
+        event.preventDefault();
+        seekBy(skipSeconds);
+      } else if (key === 'ArrowUp') {
+        event.preventDefault();
+        setVolume(volume + 0.1);
+      } else if (key === 'ArrowDown') {
+        event.preventDefault();
+        setVolume(volume - 0.1);
+      } else if (key === 'm' || key === 'M') {
+        toggleMute();
+      } else if (key === 'f' || key === 'F') {
+        toggleFullscreen();
+      } else if (key === 'c' || key === 'C') {
+        toggleCaptions();
+      } else if (key === 'p' || key === 'P') {
+        togglePip();
+      } else if (key === '[') {
+        cycleSpeed(-1);
+      } else if (key === ']') {
+        cycleSpeed(1);
+      } else if (key === '?' || (key === '/' && event.shiftKey)) {
+        event.preventDefault();
+        setShowKeys(current => !current);
+      } else if (key === 'Escape') {
+        if (showKeys) setShowKeys(false);
+        else if (pseudoFs) setPseudoFs(false);
       }
+      bumpControls();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, seekBy, toggleFullscreen, togglePip]);
+  }, [bumpControls, cycleSpeed, pseudoFs, seekBy, setVolume, showKeys, skipSeconds, toggleCaptions, toggleFullscreen, togglePip, toggleMute, togglePlay, volume]);
 
-  const scrub = (event) => {
-    const v = videoRef.current;
-    if (!v) return;
-    const ratio = Number(event.target.value) / 1000;
-    v.currentTime = ratio * (v.duration || 0);
+  // ── scrubber ─────────────────────────────────────────────────────
+  const shownTime = dragging !== null ? (dragging / 1000) * duration : time;
+  const pct = duration ? (shownTime / duration) * 100 : 0;
+  const bufferedPct = duration ? Math.min(100, (buffered / duration) * 100) : 0;
+
+  const commitSeek = (value) => {
+    const ratio = value / 1000;
+    seekTo(ratio * (duration || 0));
+    setDragging(null);
   };
 
-  const pct = duration ? (time / duration) * 100 : 0;
+  const onSeekHover = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    setHover({ left: ratio * 100, time: ratio * (duration || 0) });
+  };
 
   return (
-    <div className="player-wrap">
+    <div
+      ref={wrapRef}
+      className="player-wrap pl"
+      data-pseudo={pseudoFs || undefined}
+      onPointerMove={bumpControls}
+    >
       <div className="player-head">
         <div>
           <strong>{title}</strong>
@@ -239,7 +413,14 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         </div>
       </div>
 
-      <div className={`player-box ${subtitles && !playingAd ? `cc-${subtitleSize}` : ''}`}>
+      <div
+        ref={stageRef}
+        className={`player-box pl-stage ${subtitles && !playingAd ? `cc-${subtitleSize}` : ''}`}
+        data-idle={idle || undefined}
+        data-fs={fullscreen || pseudoFs || undefined}
+        onPointerMove={bumpControls}
+        onMouseLeave={() => { if (playing) setIdle(true); }}
+      >
         <video
           ref={videoRef}
           key={activeSource}
@@ -247,14 +428,47 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           poster={poster}
           autoPlay
           playsInline
-          className="player-video"
-          onPlay={() => setPlaying(true)}
+          className="player-video pl-video"
+          onPlay={() => { setPlaying(true); setBuffering(false); }}
           onPause={() => setPlaying(false)}
+          onWaiting={() => setBuffering(true)}
+          onPlaying={() => setBuffering(false)}
+          onCanPlay={() => setBuffering(false)}
           onLoadedMetadata={handleLoadedMetadata}
           onTimeUpdate={handleTimeUpdate}
+          onProgress={handleTimeUpdate}
           onEnded={handleEnded}
+          onError={() => setError(true)}
           onClick={togglePlay}
+          onDoubleClick={toggleFullscreen}
+          onVolumeChange={(event) => {
+            const v = event.currentTarget;
+            if (v.muted !== muted) settings.set('muted', v.muted);
+          }}
         />
+
+        {/* centre tap ripple feedback + play state */}
+        {!playing && !ended && !playingAd && !error && (
+          <button type="button" className="pl-bigplay" onClick={togglePlay} aria-label="Play">
+            ▶
+          </button>
+        )}
+
+        {buffering && !error && (
+          <div className="pl-spinner" role="status" aria-label="Buffering">
+            <i /><i /><i />
+          </div>
+        )}
+
+        {error && (
+          <div className="pl-error" role="alert">
+            <strong>Playback stopped</strong>
+            <span>The stream could not be loaded. Check your connection and try again.</span>
+            <button className="btn btn-red btn-sm" onClick={retry}>Retry</button>
+          </div>
+        )}
+
+        {toast && <div className="pl-toast">{toast}</div>}
 
         {subtitles && !playingAd && playing && (
           <div className="cc" aria-live="polite">
@@ -266,6 +480,23 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           <div className="resume-chip">Resumed at {Math.round(savedRatio * 100)}%</div>
         )}
 
+        {showKeys && (
+          <div className="pl-keys" role="dialog" aria-label="Player shortcuts">
+            <div className="pl-keys__head">
+              <strong>Player shortcuts</strong>
+              <button type="button" onClick={() => setShowKeys(false)} aria-label="Close shortcuts">✕</button>
+            </div>
+            <dl>
+              {SHORTCUTS.map(([key, action]) => (
+                <div key={key}>
+                  <dt><kbd>{key}</kbd></dt>
+                  <dd>{action}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+
         {playingAd && (
           <div className="ad-overlay">
             <span className="ad-badge">
@@ -273,11 +504,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
             </span>
             <div className="ad-actions">
               <button className="btn btn-red" onClick={onUpgrade}>Go Ad-Free →</button>
-              <button
-                className="btn btn-ghost"
-                disabled={skipIn > 0}
-                onClick={() => setPlayingAd(false)}
-              >
+              <button className="btn btn-ghost" disabled={skipIn > 0} onClick={() => setPlayingAd(false)}>
                 {skipIn > 0 ? `Skip in ${skipIn}s` : 'Skip Ad ▶'}
               </button>
             </div>
@@ -303,29 +530,151 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         )}
 
         {ended && (
-          <div className="player-end">
+          <div className="player-end pl-end">
             <strong>Finished.</strong>
-            <span>{autoplay && onNext ? 'Up next in a moment…' : 'Pick something else from Browse.'}</span>
-            {onNext && <button className="btn btn-red btn-sm" onClick={onNext}>Play next ▶</button>}
+            <span>
+              {nextIn > 0 ? `Up next in ${nextIn}s…` : autoplay && onNext ? 'Up next' : 'Pick something else from Browse.'}
+            </span>
+            <div className="pl-end__row">
+              <button className="btn btn-ghost btn-sm" onClick={replay}>↺ Replay</button>
+              {onNext && <button className="btn btn-red btn-sm" onClick={() => { setNextIn(0); onNext(); }}>Play next ▶</button>}
+              {nextIn > 0 && (
+                <button className="btn btn-ghost btn-sm" onClick={() => setNextIn(0)}>Cancel</button>
+              )}
+            </div>
           </div>
         )}
+
+        {/* ── control layer ─────────────────────────────────────── */}
+        <div className="pl-ctrls" data-hidden={idle && playing && !showKeys && !speedOpen ? '' : undefined}>
+          {!playingAd && (
+            <div
+              className="pl-seekwrap"
+              onMouseMove={onSeekHover}
+              onMouseLeave={() => setHover(null)}
+            >
+              <div className="pl-track">
+                <i className="pl-track__buffer" style={{ width: `${bufferedPct}%` }} />
+                <i className="pl-track__played" style={{ width: `${pct}%` }} />
+                <b className="pl-thumb" style={{ left: `${pct}%` }} aria-hidden="true" />
+                {CHAPTERS.slice(1, -1).map(mark => (
+                  <b key={mark} className="pl-chapter" style={{ left: `${mark * 100}%` }} />
+                ))}
+              </div>
+              {hover && (
+                <span className="pl-hover" style={{ left: `${hover.left}%` }}>{fmt(hover.time)}</span>
+              )}
+              <input
+                ref={seekRef}
+                className="pl-seek"
+                type="range"
+                min="0"
+                max="1000"
+                step="1"
+                value={dragging !== null ? dragging : Math.round(pct * 10)}
+                onChange={(event) => setDragging(Number(event.target.value))}
+                onPointerUp={(event) => commitSeek(Number(event.currentTarget.value))}
+                onKeyUp={(event) => {
+                  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+                    commitSeek(Number(event.currentTarget.value));
+                  }
+                }}
+                aria-label="Seek"
+                aria-valuetext={`${fmt(shownTime)} of ${fmt(duration)}`}
+              />
+            </div>
+          )}
+
+          <div className="pl-row">
+            <button type="button" className="pl-btn pl-btn--play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
+              {playing ? '❚❚' : '▶'}
+            </button>
+            <button type="button" className="pl-btn" onClick={() => seekBy(-skipSeconds)} aria-label={`Back ${skipSeconds} seconds`}>
+              <span className="pl-skip">↺<i>{skipSeconds}</i></span>
+            </button>
+            <button type="button" className="pl-btn" onClick={() => seekBy(skipSeconds)} aria-label={`Forward ${skipSeconds} seconds`}>
+              <span className="pl-skip">↻<i>{skipSeconds}</i></span>
+            </button>
+
+            <div className="pl-vol">
+              <button type="button" className="pl-btn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
+                {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
+              </button>
+              <input
+                className="pl-vol__slider"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={muted ? 0 : volume}
+                onChange={(event) => setVolume(Number(event.target.value))}
+                aria-label="Volume"
+                style={{ '--vol': `${(muted ? 0 : volume) * 100}%` }}
+              />
+            </div>
+
+            <span className="pl-time">{fmt(shownTime)}<i>/</i>{fmt(duration)}</span>
+
+            <div className="pl-spacer" />
+
+            <div className="pl-speed">
+              <button
+                type="button"
+                className="pl-btn pl-btn--text"
+                onClick={() => setSpeedOpen(open => !open)}
+                aria-expanded={speedOpen}
+                aria-label={`Playback speed ${speed}×`}
+              >
+                {speed}×
+              </button>
+              {speedOpen && (
+                <div className="pl-menu" role="menu">
+                  {SPEEDS.map(option => (
+                    <button
+                      key={option}
+                      type="button"
+                      role="menuitem"
+                      data-on={option === speed || undefined}
+                      onClick={() => { settings.set('speed', option); setSpeedOpen(false); flash(`${option}× speed`); }}
+                    >
+                      {option}×
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="pl-btn pl-btn--text"
+              data-on={subtitles || undefined}
+              onClick={toggleCaptions}
+              aria-label={subtitles ? 'Turn captions off' : 'Turn captions on'}
+            >
+              CC
+            </button>
+            <button type="button" className="pl-btn pl-btn--text" onClick={togglePip} aria-label="Picture-in-picture">PiP</button>
+            <button
+              type="button"
+              className="pl-btn pl-btn--text"
+              onClick={() => setShowKeys(open => !open)}
+              aria-label="Player shortcuts"
+            >
+              ?
+            </button>
+            <button
+              type="button"
+              className="pl-btn pl-btn--text"
+              onClick={toggleFullscreen}
+              aria-label={fullscreen || pseudoFs ? 'Exit fullscreen' : 'Enter fullscreen'}
+            >
+              {fullscreen || pseudoFs ? '⤡' : '⛶'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="pp-bar">
-        <button type="button" className="pp-btn" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? '❚❚' : '▶'}
-        </button>
-        <span className="pp-time">{fmt(time)}<i>/</i>{fmt(duration)}</span>
-        <input
-          className="pp-seek"
-          type="range"
-          min="0"
-          max="1000"
-          value={Math.round(pct * 10)}
-          onChange={scrub}
-          aria-label="Seek"
-          style={{ '--seek': `${pct}%` }}
-        />
         <div className="pp-chips">
           <span className="pp-chip" title="Quality cap from settings ∩ plan">{effectiveQuality}</span>
           <span className="pp-chip">{speed}×</span>
@@ -334,14 +683,13 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
           </span>
           {download?.state === 'ready' && <span className="pp-chip" title="Downloaded">⤓ offline</span>}
           {sleepTimer > 0 && <span className="pp-chip" title="Sleep timer">⏾ {sleepTimer}m</span>}
-          <button type="button" className="pp-chip pp-chip--btn" onClick={togglePip}>PiP</button>
-          <button type="button" className="pp-chip pp-chip--btn" onClick={toggleFullscreen}>⛶</button>
+          {subtitles && <span className="pp-chip">CC on</span>}
+          <span className="pp-chip pp-chip--dim">{skipSeconds}s skip</span>
         </div>
-      </div>
-
-      <div className="player-foot">
-        <span>Space play/pause · ←/→ seek · F fullscreen · M mute · P picture-in-picture</span>
-        {showAds && <button className="link" onClick={onUpgrade}>Upgrade to Premium</button>}
+        <div className="player-foot">
+          <span>Space/K play · ←/→ {skipSeconds}s · ↑/↓ volume · M mute · F fullscreen · C captions · ? shortcuts</span>
+          {showAds && <button className="link" onClick={onUpgrade}>Upgrade to Premium</button>}
+        </div>
       </div>
     </div>
   );

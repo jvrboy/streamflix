@@ -27,7 +27,7 @@ npm run build    # production bundle in dist/
 | Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
-| Player | Custom-control video player: resume, speed, quality, captions, PiP, sleep timer, pre-roll + mid-roll ads on Free. | — |
+| Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, pre-roll + mid-roll ads on Free. | — |
 
 Screenshots of every section live in [`docs/`](./docs).
 
@@ -47,7 +47,11 @@ Five tabs (`Home · Browse · Plans · Profiles · Live`) share one model in `sr
 
 **Shortcuts:** `1`–`5` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘,` / `?` settings · `Esc` closes ·
 swipe on touch · optional vim keys `h`/`l` (tab) and `j`/`k` (scroll). Bare-key shortcuts are
-suppressed while a dialog (PIN pad, player, drawer) is open.
+suppressed while a dialog (PIN pad, player, drawer) is open — the player is a real
+`role="dialog" aria-modal="true"` now, so `1`–`5` no longer switch tabs behind it.
+
+**In the player:** `Space`/`K` play · `←/→` skip interval · `↑/↓` volume · `M` mute · `F` fullscreen ·
+`C` captions · `P` picture-in-picture · `[`/`]` speed · `?` shortcut map · `Esc` leave fullscreen.
 
 | Home | Browse | Plans |
 |---|---|---|
@@ -69,7 +73,7 @@ data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
 |---|---|
 | Appearance | **Theme** (Midnight · Neon · Cinema · Mono), **accent** (red · violet · cyan · phosphor), **motion** (full / calm / off — off disables View Transitions), **density**, **text size** (90 / 100 / 112 %), **high contrast**, **solid surfaces** |
 | Language & region | **English · isiZulu · Afrikaans**, **open on** last tab vs. Home |
-| Playback | autoplay next, skip intros, quality cap, speed (0.75×–1.5×), **sleep timer** (off / 15 / 30 / 45 min), **audio track** (EN / ZU / AF), audio description, subtitles + caption size |
+| Playback | autoplay next, **skip interval** (5s / 10s / 30s), **auto-hide controls** (2s / 3s / 5s / never), **start in fullscreen**, skip intros, quality cap, speed (0.75×–1.5×), **sleep timer** (off / 15 / 30 / 45 min), **audio track** (EN / ZU / AF), audio description, subtitles + caption size |
 | Content | **maturity limit** (All / 13+ / 16+ / 18+), **kids mode** (hard ceiling at 13+), hover previews |
 | Downloads | quality (720p / 1080p / 4K), **Wi-Fi only**, storage + clear |
 | Keyboard | single-key shortcuts on/off, **vim keys** |
@@ -199,14 +203,34 @@ pseudo-element animations, so it applies to the native API and the keyframe fall
 
 ## Player
 
-* custom transport bar — play/pause, `m:ss / m:ss`, accent-filled seek, quality, speed, audio track,
-  PiP, fullscreen
-* keyboard: `Space` play/pause · `←/→` ±10s · `F` fullscreen · `M` mute · `P` picture-in-picture
-* resume from saved progress, auto-skip intro, captions in three sizes, sleep timer
-* free tier: pre-roll + one mid-roll at 50%, skippable after 5 s
-* autoplay next with an "up next" card; local demo clips (`public/media/`) so playback works offline
+Rebuilt in 2.4.0 as a proper theatre — the control layer lives **inside** the stage, so it survives
+fullscreen.
 
-![Player](./docs/player-controls.png)
+* **True fullscreen** — `requestFullscreen()` on the stage (not the `<video>`), so captions, toasts,
+  the ad overlay and the controls travel with it. `F`, the ⛶ button or a double-click toggles it; iOS
+  falls back to a CSS pseudo-fullscreen stage. *Start in fullscreen* opens every title that way.
+* **Auto-hiding controls** — fade out after 2/3/5 s (or never), cursor hides too, any pointer move,
+  key press or pause brings them back.
+* **Scrubber with detail** — buffered range, chapter marks, hover time tooltip, drag preview, and the
+  played span is accent-filled with a thumb.
+* **Volume that remembers** — slider + mute (`M`), persisted to settings, `↑/↓` in 10 % steps.
+* **Skip interval** — `⏪ ⏩` and `←/→` honour the 5 s / 10 s / 30 s setting, with an on-screen toast.
+* **Speed menu** — 0.5× → 2× from the player, or `[` / `]`.
+* **Captions** — `C` toggles the SDH track, size from settings (S/M/L).
+* **Shortcut map** — `?` opens a 10-row cheat sheet inside the player.
+* **Robust states** — buffering dots, an error card with *Retry*, *Replay*, and an up-next countdown
+  with *Cancel*.
+* Free tier: pre-roll + one mid-roll at 50 %, skippable after 5 s; local demo clips so playback works offline.
+
+| Controls | Fullscreen | Shortcuts | Up next |
+|---|---|---|---|
+| ![Player](./docs/player-controls.png) | ![Fullscreen](./docs/player-fullscreen.png) | ![Shortcuts](./docs/player-shortcuts.png) | ![Up next](./docs/player-upnext.png) |
+
+The speed popover and the Playback settings group:
+
+| Speed menu | Playback settings |
+|---|---|
+| ![Speed](./docs/player-speed.png) | ![Playback](./docs/settings-playback.png) |
 
 ---
 
@@ -229,7 +253,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.3.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.4.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -284,7 +308,7 @@ streamflix/
         ├── Diagnostics.jsx          # live fps / GPU / storage readout
         ├── WhatsNew.jsx + .css      # release notes modal
         ├── TabView.jsx + .css       # transitioned tabpanel + swipe
-        └── StreamingPlayer.jsx      # ad-gated player with custom controls
+        └── StreamingPlayer.jsx + .css # fullscreen player: auto-hide controls, scrubber, volume, speed, CC
 ```
 
 Component sources are the React Bits files as supplied; only the surrounding props were tuned.

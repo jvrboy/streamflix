@@ -555,7 +555,7 @@ function Shell() {
 
       {selected && (
         <div className="modal-backdrop" onClick={() => setSelected(null)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
+          <div className="modal modal--player" role="dialog" aria-modal="true" aria-label={selected.title} onClick={e => e.stopPropagation()}>
             <StreamingPlayer
               itemId={selected.id}
               title={selected.title}

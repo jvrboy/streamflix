@@ -1,6 +1,21 @@
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.4.0',
+    date: '15 Dec 2026',
+    title: 'A proper theatre in the player',
+    items: [
+      { icon: '⛶', text: 'True fullscreen on the whole stage — controls, captions and overlays travel with the video (F or double-click).' },
+      { icon: '⏱', text: 'Controls fade out after 2/3/5s (or never) and the cursor hides; any movement brings them back.' },
+      { icon: '◫', text: 'Rebuilt scrubber: buffered bar, chapter marks, hover time tooltip, drag preview and keyboard seeking.' },
+      { icon: '🔊', text: 'Volume slider and mute that persist between titles, plus ↑/↓ and M shortcuts.' },
+      { icon: '⏩', text: 'Skip interval setting (5s / 10s / 30s) driving the ⏪ ⏩ buttons and the arrow keys.' },
+      { icon: '⚡', text: 'Speed menu (0.5×–2×), CC toggle and a “?” shortcut map inside the player.' },
+      { icon: '◌', text: 'Buffering spinner, playback error with retry, replay and an up-next countdown you can cancel.' },
+      { icon: '⌨', text: 'New keys: K play, ↑/↓ volume, C captions, [ ] speed, ? shortcuts, Esc to exit fullscreen.' },
+    ],
+  },
   {
     version: '2.3.0',
     date: '14 Dec 2026',
