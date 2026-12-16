@@ -270,3 +270,10 @@
 @media (pointer: coarse) {
   .search-mic { width: 34px; height: 34px; }
 }
+
+/* a match that came from the cast list, not the title */
+.search-results .is-person {
+  border-color: rgba(234, 179, 8, 0.4) !important;
+  background-color: rgba(234, 179, 8, 0.14) !important;
+  color: #fde68a !important;
+}

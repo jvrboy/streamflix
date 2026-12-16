@@ -309,6 +309,41 @@ TRAILER chip, and `onEnded` calls `onTrailerEnd` so you land back on the title p
 as you speak. No support, a blocked mic or a failure all end in a toast rather than a dead button,
 and the recogniser is stopped when the overlay unmounts.
 
+![Quick actions, runtime filter, Watch again and the plan FAQ](./docs/216-plate.png)
+
+## Quick actions on a poster
+
+Long-press any poster on a phone — or right-click it on a desktop — for the five things you want
+*while browsing*: Play, Queue, My List, Trailer and Copy link. `src/lib/pressHandlers.js` owns the
+gesture: a 450ms hold, cancelled by any drag over 6px (shelves scroll horizontally, so a scroll must
+never count as a hold), and `consumeClick()` swallows the synthetic click that follows the lift so
+the title page never opens behind the menu. Right-click takes the `contextmenu` path instead, which
+sends no click of its own.
+
+The menu itself (`src/components/QuickActions.jsx`) is a bottom sheet under 560px and a centred card
+above it, and every button is at least 42px tall.
+
+![Quick actions](./docs/quick-actions.png)
+
+## Runtime filter and cast search
+
+**Length** — three more chips sit at the end of the Browse chip row behind a divider: `Under 100m`,
+`100–130m`, `130m+`. They compose with the genre chips, the search field and the sort (the filter runs
+before the sort), the wheel header reports the slice, and tapping the active chip clears it. Because
+they live inside the existing scroller they cost no extra vertical space at 320px.
+
+**Cast search** — the overlay's scorer now checks `item.cast` and `item.director` too, at a weight
+below title matches but above quality and year. A hit that came from a person is badged in amber with
+the name, so you can see *why* a row matched.
+
+## Watch again
+
+Finished titles (≥90% watched) get their own shelf on Home, newest first, next to Continue watching —
+the two ends of the same lifecycle. It reuses the existing `Shelf`, so it inherits the poster menu,
+the progress bar and the horizontal scroll for free.
+
+![Watch again](./docs/watch-again.png)
+
 ## Watch queue
 
 Any title page has a **Queue** action. `LibraryContext` keeps the list (`queue`) and exposes
@@ -343,6 +378,15 @@ player pauses and offers to resume, exactly as the Settings slider always did �
 a faster way in.
 
 ![Billing history and the annual toggle](./docs/plans-billing.png)
+
+**Currency** — a second pill beside the billing toggle switches ZAR ↔ USD. `priceFor()` reads the
+same monthly base in either currency, annual stays ten months, and `BillingHistory` inherits the
+choice so the rows and the downloaded receipts print the same symbol.
+
+**FAQ** — four questions under the billing block (switching, ads, devices, downloads) as a glass
+accordion, one open at a time.
+
+![Billing history and the plan questions](./docs/plans-faq.png)
 
 **Watch tonight** — the Browse bar's dice button picks a random title from the *currently filtered*
 set rather than the whole catalogue, so the genre chips and the sort still mean something.
@@ -582,7 +626,7 @@ the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/dat
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.15.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **2.16.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)

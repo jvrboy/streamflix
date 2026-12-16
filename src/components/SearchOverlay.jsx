@@ -24,7 +24,21 @@ const score = (item, query) => {
   if (item.subtitle.toLowerCase().includes(q)) return 25;
   if (item.quality.toLowerCase().includes(q)) return 15;
   if (String(item.year).includes(q)) return 12;
+  // cast and director are searchable too — finding a film by its lead is the
+  // most common thing people actually type
+  if (item.cast?.some(name => name.toLowerCase().includes(q))) return 30;
+  if (item.director?.toLowerCase().includes(q)) return 28;
   return 0;
+};
+
+// mark a row whose match came from a person rather than the title
+const matchedPerson = (item, query) => {
+  const q = query.trim().toLowerCase();
+  if (!q) return '';
+  const person = (item.cast || []).find(name => name.toLowerCase().includes(q));
+  if (person) return person;
+  if (item.director?.toLowerCase().includes(q)) return `${item.director} · director`;
+  return '';
 };
 
 export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings, onRate, library, notify, initialQuery = '' }) {
@@ -213,6 +227,7 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
         <ul className="search-results" role="listbox" aria-label="Results">
           {results.map((item, index) => {
             const rating = ratings?.[item.id];
+            const person = matchedPerson(item, query);
             return (
               <li key={item.id}>
                 <div
@@ -237,6 +252,7 @@ export default function SearchOverlay({ open, onClose, catalog, onOpen, ratings,
                     <span className="search-row__badges">
                       <i>{item.quality}</i>
                       <i>{item.rating}</i>
+                      {person && <i className="is-person">{person}</i>}
                       {library?.has?.(item.id) && <i className="is-list">In My List</i>}
                       {library?.downloads?.[item.id]?.state === 'ready' && <i className="is-dl">Downloaded</i>}
                     </span>

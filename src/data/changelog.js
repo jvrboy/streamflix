@@ -1,6 +1,20 @@
-export const APP_VERSION = '2.15.0';
+export const APP_VERSION = '2.16.0';
 
 export const CHANGELOG = [
+  {
+    version: '2.16.0',
+    date: '16 Dec 2026',
+    title: 'Quick actions, a length filter and clearer plans',
+    items: [
+      { icon: '⌘', text: 'Long-press any poster (or right-click it on a desktop) for quick actions: Play, Queue, My List, Trailer and Copy link — without opening the title page first.' },
+      { icon: '◷', text: 'Browse gained runtime slices: Under 100m · 100–130m · 130m+. They stack on top of the genre chips and the sort, and tapping the active one clears it.' },
+      { icon: '↻', text: 'Watch again: finished titles now get their own shelf on Home, sorted by when you last watched them.' },
+      { icon: '👤', text: 'Search matches cast and directors, not just titles — a hit that came from a person is badged in amber so you know why it matched.' },
+      { icon: '$', text: 'Plans switch between ZAR and USD, on both the cards and the billing history, receipts included.' },
+      { icon: '?', text: 'A four-question FAQ under the plans answers the things people actually ask: switching, ads, devices and downloads.' },
+      { icon: '◱', text: 'Every new control stays a real target on a phone: the quick menu is a bottom sheet, the length chips scroll with the genres, the FAQ rows are 42px tall.' },
+    ],
+  },
   {
     version: '2.15.0',
     date: '15 Dec 2026',

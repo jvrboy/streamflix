@@ -18,6 +18,8 @@ import { SubscriptionProvider, useSubscription } from './context/SubscriptionCon
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
+import QuickActions from './components/QuickActions';
+import { createPressHandlers } from './lib/pressHandlers';
 import TopTen, { rankTopTen } from './components/TopTen';
 import ComingSoon from './components/ComingSoon';
 import { countdown } from './data/comingSoon';
@@ -73,6 +75,7 @@ function Shell() {
   const [selected, setSelected] = useState(null);
   const [trailerMode, setTrailerMode] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [quick, setQuick] = useState(null);
   const [toast, setToast] = useState(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -164,10 +167,28 @@ function Shell() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return visibleCatalog.filter(item => {
-      if (q) return item.title.toLowerCase().includes(q) || item.genre.toLowerCase().includes(q);
+      if (q) {
+        return (
+          item.title.toLowerCase().includes(q) ||
+          item.genre.toLowerCase().includes(q) ||
+          (item.cast || []).some(name => name.toLowerCase().includes(q))
+        );
+      }
       return genre === 'All Titles' || item.genre === genre;
     });
   }, [genre, search, visibleCatalog]);
+
+  // one handler set per title, cached so a re-render never strands a running hold
+  const pressCache = useRef(new Map());
+  const pressFor = useCallback((item) => {
+    if (!item) return null;
+    let handlers = pressCache.current.get(item.id);
+    if (!handlers) {
+      handlers = createPressHandlers(item, picked => setQuick(picked));
+      pressCache.current.set(item.id, handlers);
+    }
+    return handlers;
+  }, []);
 
   const notify = useCallback((msg, action = null) => {
     setToast({ msg, action });
@@ -365,6 +386,8 @@ function Shell() {
     toggleDownload,
     notifications,
     activeProfileHandle: profileHandle,
+    pressFor,
+    onQuick: setQuick,
     pushEvent,
     notify,
     credit,
@@ -791,6 +814,41 @@ function Shell() {
         notify={notify}
       />
 
+      <QuickActions
+        item={quick}
+        saved={quick ? library.has(quick.id) : false}
+        inQueue={quick ? library.queue.includes(quick.id) : false}
+        onClose={() => setQuick(null)}
+        onPlay={(item) => {
+          setQuick(null);
+          openTitle(item);
+        }}
+        onQueue={(item) => {
+          if (library.queue.includes(item.id)) {
+            notify(`${item.title} is already in your queue`, { label: 'View', onClick: () => setQueueOpen(true) });
+            return;
+          }
+          library.queueAdd(item.id);
+          notify(`${item.title} queued`, { label: 'View queue', onClick: () => setQueueOpen(true) });
+        }}
+        onToggleList={(item) => toggleListItem(item)}
+        onTrailer={(item) => {
+          setQuick(null);
+          setTrailerMode(true);
+          openTitle(item);
+        }}
+        onShare={async (item) => {
+          const base = window.location.pathname + (window.location.hash.split('?')[0] || '#/home');
+          const url = `${window.location.origin}${base}?title=${item.id}`;
+          try {
+            await navigator.clipboard.writeText(url);
+            notify(`${item.title} link copied`);
+          } catch (error) {
+            notify(`${item.title}: ${url}`);
+          }
+        }}
+      />
+
       <QueuePanel
         open={queueOpen}
         onClose={() => setQueueOpen(false)}
@@ -907,7 +965,7 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe, topTen, remind }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe, topTen, remind, pressFor }) {
   const likedGenres = (() => {
     const scores = {};
     Object.entries(library.ratings || {}).forEach(([id, value]) => {
@@ -933,6 +991,10 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
     .map(id => catalog.find(item => item.id === id))
     .filter(Boolean)
     .slice(0, 12);
+  const finished = catalog
+    .filter(item => (library.progress[item.id] || 0) >= 0.9)
+    .sort((a, b) => (library.updated[b.id] || 0) - (library.updated[a.id] || 0))
+    .slice(0, 10);
 
   return (
     <>
@@ -996,7 +1058,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
 
       <TopTen items={topTen} onOpen={openDetail} />
 
-      {(continuing.length > 0 || listed.length > 0 || forYou.length > 0) && (
+      {(continuing.length > 0 || listed.length > 0 || forYou.length > 0 || finished.length > 0) && (
         <section className="shelves">
           {forYou.length > 0 && (
             <Shelf
@@ -1004,6 +1066,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
               hint={`because you liked ${likedGenres.slice(0, 2).join(' · ')}`}
               items={forYou}
               onOpen={openDetail}
+              pressFor={pressFor}
             />
           )}
           {continuing.length > 0 && (
@@ -1013,6 +1076,17 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
               items={continuing}
               progress={library.progress}
               onOpen={openDetail}
+              pressFor={pressFor}
+            />
+          )}
+          {finished.length > 0 && (
+            <Shelf
+              title="Watch again"
+              hint={`${finished.length} finished`}
+              items={finished}
+              progress={library.progress}
+              onOpen={openDetail}
+              pressFor={pressFor}
             />
           )}
           {listed.length > 0 && (
@@ -1022,6 +1096,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
               items={listed}
               onOpen={openDetail}
               onRemove={toggleListItem}
+              pressFor={pressFor}
             />
           )}
         </section>
@@ -1066,7 +1141,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
 }
 
 /* ── SHELF ── */
-function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
+function Shelf({ title, hint, items, progress, onOpen, onRemove, pressFor }) {
   return (
     <div className="shelf">
       <div className="shelf__head">
@@ -1076,8 +1151,17 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
       <div className="shelf__row">
         {items.map(item => {
           const ratio = progress ? progress[item.id] || 0 : 0;
+          const press = pressFor?.(item);
           return (
-            <article key={item.id} className="shelf-card" onClick={() => onOpen(item)}>
+            <article
+              key={item.id}
+              className="shelf-card"
+              onClick={() => {
+                if (press?.consumeClick()) return;
+                onOpen(item);
+              }}
+              {...press?.events}
+            >
               <div className="shelf-card__img">
                 <img src={item.src} alt={item.alt} loading="lazy" />
                 <span className="shelf-card__play" aria-hidden="true">▶</span>
@@ -1114,20 +1198,33 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove }) {
   );
 }
 
+// runtime slices for the browse length filter (<100, 100–130, 130+ minutes)
+const LENGTHS = [
+  { id: 'short', label: 'Under 100m', hint: 'Anything shorter than 100 minutes' },
+  { id: 'mid', label: '100–130m', hint: '100 to 130 minutes' },
+  { id: 'long', label: '130m+', hint: 'Longer than 130 minutes' },
+];
+
 /* ──────────────────────────── BROWSE ──────────────────────────── */
-function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection }) {
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection, pressFor }) {
   const [hovered, setHovered] = React.useState(null);
   const [sort, setSort] = React.useState('match');
+  const [length, setLength] = React.useState('any');
   const sorted = React.useMemo(() => {
     const matchOf = item => Number.parseInt(String(item.rating || '').replace(/\D/g, ''), 10) || 0;
     const minsOf = item => Number.parseInt(item.duration, 10) || 0;
-    const rows = [...filtered];
+    const rows = filtered.filter(item => {
+      if (length === 'short') return minsOf(item) < 100;
+      if (length === 'mid') return minsOf(item) >= 100 && minsOf(item) <= 130;
+      if (length === 'long') return minsOf(item) > 130;
+      return true;
+    });
     if (sort === 'new') rows.sort((a, b) => (b.year || 0) - (a.year || 0) || matchOf(b) - matchOf(a));
     else if (sort === 'az') rows.sort((a, b) => a.title.localeCompare(b.title));
     else if (sort === 'short') rows.sort((a, b) => minsOf(a) - minsOf(b));
     else rows.sort((a, b) => matchOf(b) - matchOf(a));
     return rows;
-  }, [filtered, sort]);
+  }, [filtered, sort, length]);
   return (
     <section className="browse">
       <div className="section-head">
@@ -1147,6 +1244,20 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
               onClick={() => setGenre(name)}
             >
               {name}
+            </button>
+          ))}
+          <span className="browse-divider" aria-hidden="true" />
+          {LENGTHS.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              className="browse-chip browse-chip--len"
+              data-on={length === option.id || undefined}
+              aria-pressed={length === option.id}
+              title={option.hint}
+              onClick={() => setLength(current => (current === option.id ? 'any' : option.id))}
+            >
+              {option.label}
             </button>
           ))}
         </div>
@@ -1183,7 +1294,10 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
           <div className="wheel-head">
             <span>GENRE</span>
             <strong>{search ? `Search: “${search}”` : genre}</strong>
-            <em>{sorted.length} {sorted.length === 1 ? 'title' : 'titles'} · {sort}</em>
+            <em>
+              {sorted.length} {sorted.length === 1 ? 'title' : 'titles'} · {sort}
+              {length !== 'any' ? ` · ${LENGTHS.find(option => option.id === length).label}` : ''}
+            </em>
           </div>
           <OptionWheel
             items={wheelGenres}
@@ -1207,15 +1321,24 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
         </div>
         <div className="grid">
           {sorted.length === 0 && (
-            <p className="empty">No titles match “{search}”. Try another genre or a different search.</p>
+            <p className="empty">
+              {search ? `No titles match “${search}”.` : 'Nothing in this slice.'} Try another genre, clear the
+              length filter, or search again.
+            </p>
           )}
-          {sorted.map(item => (
+          {sorted.map(item => {
+            const press = pressFor?.(item);
+            return (
             <article
               key={item.id}
               className="card"
-              onClick={() => openDetail(item)}
+              onClick={() => {
+                if (press?.consumeClick()) return;
+                openDetail(item);
+              }}
               onMouseEnter={() => setHovered(item.id)}
               onMouseLeave={() => setHovered(current => (current === item.id ? null : current))}
+              {...press?.events}
             >
               <div className="card-img">
                 <img src={item.src} alt={item.alt} loading="lazy" />
@@ -1291,7 +1414,8 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
                 <button className="btn btn-red btn-sm">▶ Play</button>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>
@@ -1299,17 +1423,38 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
 }
 
 /* ───────────────────────────── PLANS ──────────────────────────── */
+const PLAN_FAQ = [
+  {
+    q: 'Can I switch plans whenever I want?',
+    a: 'Yes. Moving up or down takes effect immediately and the plan badge, the ad gate and the quality cap all follow. There is no cancellation window and nothing to phone in for.',
+  },
+  {
+    q: 'What exactly do the pre-roll ads cost me?',
+    a: 'On Free, each title opens with one skippable pre-roll before the film starts — roughly ten seconds. Standard and Premium remove it entirely, including on trailers.',
+  },
+  {
+    q: 'How many people can watch at once?',
+    a: 'Free is one device, Standard is two, Premium is four. Profiles keep the recommendations, the queue and Continue Watching separate per person, and Kids Zone stays behind its own PIN.',
+  },
+  {
+    q: 'Do downloads expire?',
+    a: 'Downloads stay on the device until you remove them or clear site data. They are stored in the browser as demo clips, so the Downloads panel shows real sizes and real progress.',
+  },
+];
 function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
   const cardStyle = { width: '100%', maxWidth: 320, height: 420 };
   const [billing, setBilling] = useState('monthly');
+  const [currency, setCurrency] = useState('ZAR');
+  const [faq, setFaq] = useState(null);
   const annual = billing === 'annual';
-  const BASE = { free: 0, standard: 109, premium: 189 };
+  const symbol = currency === 'ZAR' ? 'R' : '$';
+  const BASE = { standard: { ZAR: 109, USD: 6 }, premium: { ZAR: 189, USD: 10 } };
   const priceFor = id => {
-    const monthly = BASE[id];
-    if (!monthly) return { amount: 'R0', period: '/mo', badge: '' };
+    const monthly = BASE[id]?.[currency] || 0;
+    if (!monthly) return { amount: `${symbol}0`, period: '/mo', badge: '' };
     return annual
-      ? { amount: `R${monthly * 10}`, period: '/yr', badge: `Save R${monthly * 2}` }
-      : { amount: `R${monthly}`, period: '/mo', badge: '' };
+      ? { amount: `${symbol}${monthly * 10}`, period: '/yr', badge: `Save ${symbol}${monthly * 2}` }
+      : { amount: `${symbol}${monthly}`, period: '/mo', badge: '' };
   };
   return (
     <section className="plans">
@@ -1324,11 +1469,26 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
         <p>{t('plans.sub')}</p>
       </div>
 
-      <div className="billing-toggle" role="group" aria-label="Billing period">
-        <button type="button" data-on={!annual || undefined} onClick={() => setBilling('monthly')}>Monthly</button>
-        <button type="button" data-on={annual || undefined} onClick={() => setBilling('annual')}>
-          Annual <em>2 months free</em>
-        </button>
+      <div className="plans-controls">
+        <div className="billing-toggle" role="group" aria-label="Billing period">
+          <button type="button" data-on={!annual || undefined} onClick={() => setBilling('monthly')}>Monthly</button>
+          <button type="button" data-on={annual || undefined} onClick={() => setBilling('annual')}>
+            Annual <em>2 months free</em>
+          </button>
+        </div>
+        <div className="currency-toggle" role="group" aria-label="Currency">
+          {['ZAR', 'USD'].map(code => (
+            <button
+              key={code}
+              type="button"
+              data-on={currency === code || undefined}
+              aria-pressed={currency === code}
+              onClick={() => setCurrency(code)}
+            >
+              {code === 'ZAR' ? 'R' : '$'} <em>{code}</em>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="plans-row">
         <PixelCard variant="default" shape="square" gap={6} pixelSize={2.4} speed={28} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
@@ -1371,7 +1531,33 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
         </PixelCard>
       </div>
       <GiftCard onRedeem={onRedeem} credit={credit} />
-      <BillingHistory tier={tier} annual={annual} credit={credit} notify={notify} />
+      <BillingHistory tier={tier} annual={annual} credit={credit} notify={notify} currency={currency} />
+
+      <section className="faq" aria-label="Plan questions">
+        <div className="faq__head">
+          <h3>Questions</h3>
+          <span>{tier === 'free' ? 'You are on Free' : `${PLAN_LABEL[tier]} · ${annual ? 'annual' : 'monthly'}`}</span>
+        </div>
+        <ul className="faq__list">
+          {PLAN_FAQ.map((entry, index) => {
+            const open = faq === index;
+            return (
+              <li key={entry.q} className="faq__item" data-open={open || undefined}>
+                <button
+                  type="button"
+                  className="faq__q"
+                  aria-expanded={open}
+                  onClick={() => setFaq(current => (current === index ? null : index))}
+                >
+                  <span>{entry.q}</span>
+                  <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} />
+                </button>
+                {open && <p className="faq__a">{entry.a}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
       <p className="plans-note">
         Every plan updates <strong>SubscriptionContext</strong> — the nav badge, the player's ad gate and quality cap follow along.
       </p>
@@ -1381,11 +1567,12 @@ function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
 
 /* ── BILLING HISTORY ── */
 const PLAN_LABEL = { free: 'Free', standard: 'Standard', premium: 'Premium' };
-const PLAN_PRICE = { free: 0, standard: 109, premium: 189 };
+const PLAN_PRICE = { standard: { ZAR: 109, USD: 6 }, premium: { ZAR: 189, USD: 10 } };
 
-function BillingHistory({ tier, annual, credit, notify }) {
+function BillingHistory({ tier, annual, credit, notify, currency = 'ZAR' }) {
   const rows = useMemo(() => {
-    const paid = PLAN_PRICE[tier] || 0;
+    const paid = PLAN_PRICE[tier]?.[currency] || 0;
+    const symbol = currency === 'ZAR' ? 'R' : '$';
     const amount = annual ? paid * 10 : paid;
     const now = new Date(2026, 11, 1);
     return [0, 1, 2].map(offset => {
@@ -1394,10 +1581,11 @@ function BillingHistory({ tier, annual, credit, notify }) {
         id: `SF-${String(2600 + offset * 7).padStart(4, '0')}`,
         date: date.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' }),
         plan: `${PLAN_LABEL[tier] || 'Free'}${annual ? ' · annual' : ' · monthly'}`,
-        amount: amount ? `R${amount}` : 'R0',
+        amount: amount ? `${symbol}${amount}` : `${symbol}0`,
+        symbol,
       };
     });
-  }, [tier, annual]);
+  }, [tier, annual, currency]);
 
   const download = row => {
     const text = [
@@ -1406,7 +1594,7 @@ function BillingHistory({ tier, annual, credit, notify }) {
       `Date: ${row.date}`,
       `Plan: ${row.plan}`,
       `Amount: ${row.amount}`,
-      `Credit on account: R${credit || 0}`,
+      `Credit on account: ${rows[0]?.symbol || 'R'}${credit || 0}`,
       '',
       'Demo receipt generated locally by the StreamFlix web app.',
     ].join('\n');
