@@ -56,7 +56,7 @@ export default function TitleSheet({ item, catalog, onClose, onPlay, onCollectio
             <p className="sheet__eyebrow">{item.genre} · {item.year}</p>
             <h2>{item.title}</h2>
             <div className="sheet__meta">
-              <span className="sheet__match">{item.rating}</span>
+              {item.rating && <span className="sheet__match">{item.rating}</span>}
               <span>{item.duration}</span>
               <span className="sheet__age">{item.maturity}+</span>
               <span className="sheet__quality">{item.quality}</span>

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import './ProfileMenu.css';
 
-export default function ProfileMenu({ open, onClose, profiles, activeHandle, onSelect, onManage }) {
+export default function ProfileMenu({ open, onClose, profiles, activeId, onSelect, onManage }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -26,10 +26,10 @@ export default function ProfileMenu({ open, onClose, profiles, activeHandle, onS
     <div className="pmenu" ref={ref} role="menu" aria-label="Switch profile">
       <p className="pmenu__title">Switch profile</p>
       {profiles.map(profile => {
-        const active = profile.handle === activeHandle;
+        const active = profile.id === activeId;
         return (
           <button
-            key={profile.handle}
+            key={profile.id}
             type="button"
             role="menuitem"
             className="pmenu__row"
@@ -41,8 +41,8 @@ export default function ProfileMenu({ open, onClose, profiles, activeHandle, onS
               <strong>{profile.name}</strong>
               <em>{profile.title}</em>
             </span>
-            {profile.kids && <span className="pmenu__tag pmenu__tag--kids">KIDS</span>}
-            {profile.pin && !profile.kids && <span className="pmenu__tag">PIN</span>}
+            {profile.kid && <span className="pmenu__tag pmenu__tag--kids">KIDS</span>}
+            {profile.hasPin && !profile.kid && <span className="pmenu__tag">PIN</span>}
             {active && <span className="pmenu__tick" aria-hidden="true">✓</span>}
           </button>
         );

@@ -1,66 +1,99 @@
-// Deterministic mini-EPG: six channels, back-to-back programmes derived from the
-// catalogue. The grid is stable for a given day (same titles, same slots) and the
-// "now playing" block walks forward as the clock does.
-import { CATALOG } from '../data/catalog';
+// Live EPG — the real schedule from /api/v1/epg (rows in sf_schedule, joined
+// with sf_titles). The backend keeps 14 days of deterministic slots warm and
+// backfills missing days server-side; this module just fetches, maps and
+// caches, and computes "live" from the clock like the guide always did.
+import { useEffect, useState } from 'react';
+import { api } from './api';
 
-export const CHANNELS = [
-  { id: 'sf1', name: 'StreamFlix One', glyph: '◉', color: '#e50914', tagline: 'Flagships all day' },
-  { id: 'sf2', name: 'Noir', glyph: '◐', color: '#8b8b96', tagline: 'Black, white, tense' },
-  { id: 'sf3', name: 'Neon', glyph: '◈', color: '#22d3ee', tagline: 'Sci-fi & animation' },
-  { id: 'sf4', name: 'Laugh Track', glyph: '☺', color: '#facc15', tagline: 'Comedy back to back' },
-  { id: 'sf5', name: 'After Dark', glyph: '☾', color: '#a855f7', tagline: '18+ after 21:00' },
-  { id: 'sf6', name: 'Kids Zone', glyph: '☀', color: '#34d399', tagline: '7+ only, always' },
-];
+let cache = { data: null, at: 0, promise: null };
+const FRESH_MS = 10 * 60 * 1000; // refetch at most every 10 minutes
 
-const DURATIONS = [30, 45, 60, 90];
+/** Map the API payload to the guide shape TvGuide renders. */
+export function mapEpg(payload) {
+  const channels = (payload.channels || []).map((ch) => ({
+    id: ch.id,
+    name: ch.name,
+    glyph: ch.glyph,
+    color: ch.color,
+    tagline: ch.tagline,
+    slots: (ch.slots || []).map((slot) => {
+      const start = Date.parse(slot.starts_at);
+      return {
+        id: slot.id,
+        titleId: slot.title_id,
+        // enough to open the title; App resolves the full catalogue row by id
+        item: {
+          id: slot.title_id,
+          title: slot.title,
+          genre: slot.genre,
+          maturity: slot.maturity,
+          src: slot.poster,
+          alt: slot.title,
+          year: slot.year,
+        },
+        start,
+        end: start + slot.duration_min * 60000,
+        minutes: slot.duration_min,
+      };
+    }),
+  }));
+  return { days: payload.days || [], channels };
+}
 
-/** tiny stable hash so a channel always shows the same line-up for a given day */
-const hash = (value) => {
-  let h = 2166136261;
-  const text = String(value);
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h);
-};
+export async function fetchEpg(force = false) {
+  if (!force && cache.data && Date.now() - cache.at < FRESH_MS) return cache.data;
+  if (!force && cache.promise) return cache.promise;
+  cache.promise = api
+    .epg()
+    .then((payload) => {
+      cache.data = mapEpg(payload);
+      cache.at = Date.now();
+      return cache.data;
+    })
+    .finally(() => {
+      cache.promise = null;
+    });
+  return cache.promise;
+}
 
-const dayKey = (date) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+/** The programme a channel is airing right now (null between fetches). */
+export function liveSlot(channel, now = Date.now()) {
+  if (!channel) return null;
+  return channel.slots.find((slot) => slot.start <= now && slot.end > now) || null;
+}
 
-export function buildGuide(now = new Date()) {
-  const day = dayKey(now);
+/**
+ * React hook: one fetch per mount (shared through the module cache), honest
+ * loading + error states, and a manual reload.
+ */
+export function useEpg() {
+  const [state, setState] = useState(() => ({
+    guide: cache.data,
+    loading: !cache.data,
+    error: null,
+  }));
 
-  return CHANNELS.map((channel, channelIndex) => {
-    const slots = [];
-    const cursor = new Date(now);
-    cursor.setMinutes(0, 0, 0);
-    // two slots back so the grid always shows something that has started
-    let start = cursor.getTime() - 60 * 60000;
-    for (let slot = 0; slot < 7; slot += 1) {
-      const seed = hash(`${day}-${channel.id}-${slot}`);
-      const pool = CATALOG.filter(item => {
-        if (channel.id === 'sf6') return Number(item.maturity) <= 7;
-        if (channel.id === 'sf5') return Number(item.maturity) >= 16;
-        if (channel.id === 'sf3') return ['Sci-Fi', 'Animation', 'Action'].includes(item.genre);
-        if (channel.id === 'sf4') return item.genre === 'Comedy' || item.genre === 'Romance';
-        if (channel.id === 'sf2') return ['Thriller', 'Horror', 'Drama'].includes(item.genre);
-        return true;
+  useEffect(() => {
+    let alive = true;
+    if (!cache.data) setState({ guide: null, loading: true, error: null });
+    fetchEpg()
+      .then((guide) => {
+        if (alive) setState({ guide, loading: false, error: null });
+      })
+      .catch((error) => {
+        if (alive) setState((prev) => ({ guide: prev.guide, loading: false, error }));
       });
-      const lineup = pool.length ? pool : CATALOG;
-      const item = lineup[seed % lineup.length];
-      const length = DURATIONS[(seed + channelIndex + slot) % DURATIONS.length];
-      slots.push({
-        id: `${channel.id}-${slot}`,
-        item,
-        start: start,
-        end: start + length * 60000,
-        minutes: length,
-        live: start <= now.getTime() && start + length * 60000 > now.getTime(),
-      });
-      start += length * 60000;
-    }
-    return { ...channel, slots };
-  });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const reload = () =>
+    fetchEpg(true)
+      .then((guide) => setState({ guide, loading: false, error: null }))
+      .catch((error) => setState((prev) => ({ guide: prev.guide, loading: false, error })));
+
+  return { ...state, reload };
 }
 
 export const clock = (ms) => {

@@ -1,7 +1,7 @@
 {
   "name": "StreamFlix",
   "short_name": "StreamFlix",
-  "description": "Netflix-style streaming demo \u2014 profiles, downloads, watch parties and a fullscreen player.",
+  "description": "StreamFlix \u2014 free, ad-supported streaming with profiles, downloads, watch parties and a fullscreen player.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -20,7 +20,7 @@ const score = (haystack, needle) => {
   return i === n.length ? 30 + hits : -1;
 };
 
-export default function CommandPalette({ open, tabs, activeTab, catalog, commands = [], onClose, onTab, onTitle, onPlan }) {
+export default function CommandPalette({ open, tabs, activeTab, catalog, commands = [], onClose, onTab, onTitle }) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef(null);
@@ -56,9 +56,6 @@ export default function CommandPalette({ open, tabs, activeTab, catalog, command
         run: () => onTab(t.id),
       })),
       ...commands.map(cmd => ({ ...cmd, kind: 'cmd', badge: cmd.badge || 'app', meta: cmd.meta || '' })),
-      { kind: 'plan', id: 'plan:free', label: 'Switch to Free (with ads)', meta: '720p · pre-roll ads', glyph: '◇', badge: 'plan', run: () => onPlan('free') },
-      { kind: 'plan', id: 'plan:standard', label: 'Switch to Standard', meta: '1080p · ad-free', glyph: '◇', badge: 'plan', run: () => onPlan('standard') },
-      { kind: 'plan', id: 'plan:premium', label: 'Switch to Premium', meta: '4K HDR · ad-free', glyph: '◇', badge: 'plan', run: () => onPlan('premium') },
       ...catalog.map(item => ({
         kind: 'title',
         id: `title:${item.id}`,
@@ -81,7 +78,7 @@ export default function CommandPalette({ open, tabs, activeTab, catalog, command
       .sort((a, b) => b.s - a.s)
       .slice(0, 9)
       .map(r => r.item);
-  }, [query, tabs, activeTab, catalog, commands, onTab, onTitle, onPlan]);
+  }, [query, tabs, activeTab, catalog, commands, onTab, onTitle]);
 
   useEffect(() => {
     setCursor(c => Math.min(c, Math.max(results.length - 1, 0)));

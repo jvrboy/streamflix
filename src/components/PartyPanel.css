@@ -184,3 +184,10 @@
 @media (max-width: 520px) {
   .party { width: 100%; }
 }
+.party__scope {
+  display: block;
+  font-style: normal;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.45);
+  max-width: 30ch;
+}

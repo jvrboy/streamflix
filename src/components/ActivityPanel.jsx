@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo } from 'react';
 import { useLibrary } from '../context/LibraryContext';
 import { useNotifications } from '../context/NotificationsContext';
-import { CATALOG } from '../data/catalog';
+import { useCatalog } from '../context/CatalogContext';
 import './ActivityPanel.css';
-
-const SIZE = { '720p': 480, '1080p': 950, '4K': 2400 };
 
 const ago = (stamp) => {
   const seconds = Math.max(1, Math.round((Date.now() - stamp) / 1000));
@@ -19,6 +17,7 @@ const ago = (stamp) => {
 export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notify }) {
   const library = useLibrary();
   const activity = useNotifications();
+  const { catalog } = useCatalog();
 
   const downloads = useMemo(
     () =>
@@ -26,16 +25,12 @@ export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notif
         .map(([id, download]) => ({
           id,
           download,
-          item: CATALOG.find(entry => entry.id === id),
+          item: (catalog || []).find(entry => entry.id === id),
         }))
         .filter(entry => entry.item)
         .sort((a, b) => (b.download.startedAt || 0) - (a.download.startedAt || 0)),
-    [library.downloads]
+    [library.downloads, catalog]
   );
-
-  const usedMb = downloads
-    .filter(entry => entry.download.state === 'ready')
-    .reduce((total, entry) => total + (SIZE[entry.download.quality] || 950), 0);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -68,7 +63,7 @@ export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notif
             <h2>{tab === 'downloads' ? 'Your downloads' : 'Activity'}</h2>
             <p className="act__sub">
               {tab === 'downloads'
-                ? `${library.readyCount} ready · ${downloads.filter(d => d.download.state === 'downloading').length} in flight · ${(usedMb / 1024).toFixed(1)} GB used`
+                ? `${library.readyCount} ready · ${downloads.filter(d => d.download.state === 'downloading').length} in flight`
                 : `${activity.items.length} events · ${activity.unread} unread`}
             </p>
           </div>
@@ -104,7 +99,7 @@ export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notif
               {downloads.length === 0 && (
                 <div className="act__empty">
                   <strong>No downloads yet.</strong>
-                  <p>Hit the ⤓ button on any poster. Downloads keep playing when you go offline.</p>
+                  <p>Hit the ⤓ button on any poster to pin it here. Playback streams the site’s sample clips from the server, so it needs a connection.</p>
                 </div>
               )}
               {downloads.map(({ id, item, download }) => {
@@ -118,8 +113,8 @@ export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notif
                     <div className="dl__body">
                       <strong>{item.title}</strong>
                       <em>
-                        {download.quality} · {(SIZE[download.quality] || 950)} MB ·{' '}
-                        {download.state === 'ready' ? 'available offline' : download.state === 'paused' ? 'paused' : 'downloading'}
+                        {download.quality} · Site sample media ·{' '}
+                        {download.state === 'ready' ? 'saved on this device' : download.state === 'paused' ? 'paused' : 'downloading'}
                       </em>
                       <div className="dl__bar">
                         <i style={{ width: `${pct}%` }} data-ready={download.state === 'ready' || undefined} />
@@ -127,7 +122,7 @@ export default function ActivityPanel({ open, onClose, tab, onTab, onPlay, notif
                       <div className="dl__actions">
                         {download.state === 'ready' && (
                           <button type="button" className="btn btn-red btn-sm" onClick={() => { onClose(); onPlay(item); }}>
-                            Play offline
+                            Play
                           </button>
                         )}
                         {download.state === 'downloading' && (

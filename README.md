@@ -1,8 +1,9 @@
 # StreamFlix
 
-A Netflix-style streaming app for desktop and mobile — hero carousel, genre browsing, subscription
-tiers with free-tier ads, profiles, live TV, downloads, kids mode and a settings system that actually
-persists. Built with **React + Vite** and all nine **React Bits** components.
+A Netflix-style streaming app for desktop and mobile — hero carousel, genre browsing, PIN profiles,
+live TV, downloads, kids mode and a settings system that actually persists. Built with **React +
+Vite**, a serverless API (single Vercel function), **Supabase Postgres** and **Cloudflare R2**, and
+all nine **React Bits** components.
 
 ```
 npm install
@@ -20,11 +21,11 @@ npm run build    # production bundle in dist/
 |---|---|---|
 | Hero | Draggable, WebGL lens-bent poster row. Auto-plays the intro "rise" animation, click a card to open the player. | `FlexCarousel` (`preset="liquid"`, `intro="rise"`, `focusOnClick`, `captions`) |
 | Hero background | Animated holographic tile wall behind the headline. | `HoloMosaic` |
-| Stats strip | 15,000 titles / 190 countries / 270M members / 98% rolling digits | `Counter` |
+| Stats strip | Real catalogue numbers from `/api/v1/stats` — titles, episodes, coming soon, channels | `Counter` |
 | Browse by genre | Scroll/drag wheel on the left filters the poster grid instantly. | `OptionWheel` |
 | "Look closer." panel | Liquid glass lens over a poster that bends the headline and follows your cursor. | `FluidGlass` |
-| Plans | Free / Standard / Premium cards with pixel-particle surfaces. Clicking a card **switches the plan live**. | `PixelCard` |
-| Who's watching | Profile cards with holographic foil + tilt; the Contact button loads that profile's tier. | `ProfileCard` |
+| Library | Everything saved on this device — My List (synced to the server watchlist), the queue, downloads and collections. | — |
+| Who's watching | Real per-device profiles from the API (create, optional bcrypt-hashed PIN, kids flag). | `ProfileCard` |
 | Live TV | Green phosphor terminal; click to glitch it, cursor heats the glyphs. | `FaultyTerminal` |
 | Plans background | Animated thread bundle behind the pricing section. | `Threads` |
 | Type & icons | Self-hosted Inter + Space Grotesk + Instrument Serif, switchable display face, and a 40-glyph inline SVG icon set. |
@@ -38,15 +39,14 @@ npm run build    # production bundle in dist/
 | Voice search | Web Speech API in the search overlay, with a listening pulse and a graceful no-mic path. |
 | Surprise me | 🎲 header/palette/hero action that opens a random title sheet. |
 | Live guide | Deterministic six-channel EPG with per-slot runtime sizing, live progress and sheet/play actions. |
-| Gift cards | Plans-page redemption (`SF-XXXX-XXXX`) worth three months of credit, persisted locally. |
 | Title pages | Poster tap opens a sheet with synopsis, cast, actions (play/list/rate/collection/download), resume bar and similar titles. |
 | Collections | Named user lists with add-from-card, rename, per-title remove and delete; header badge + palette entry. |
 | Backup | Settings → App export/import of library, ratings and collections as JSON. |
 | Story | Sixth tab: watch-time minutes, genre mix, 7-day chart, top titles and 8 badges, all computed on-device. |
 | Discover | Search overlay (⌘F) with fuzzy ranking, genre chips, recents; 👍/👎 ratings feeding a “For you” shelf. |
-| Watch party | Rooms with invite links, cross-tab playback sync over BroadcastChannel and live reactions. |
+| Watch party | Same-device rooms: cross-tab playback sync over BroadcastChannel and live reactions. |
 | PWA | Installable, offline app shell, maskable icons and app shortcuts. |
-| Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, pre-roll + mid-roll ads on Free. | — |
+| Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, skippable pre-roll + mid-roll ads. | — |
 
 Screenshots of every section live in [`docs/`](./docs).
 
@@ -54,14 +54,14 @@ Screenshots of every section live in [`docs/`](./docs).
 
 ## Navigation system
 
-Five tabs (`Home · Browse · Plans · Profiles · Live`) share one model in `src/navigation/`.
+Five tabs (`Home · Browse · Library · Profiles · Live`) share one model in `src/navigation/`.
 
 | Piece | File | What it does |
 |---|---|---|
 | Tab model | `navigation/tabs.js` | One array drives the nav, the dock, the palette and the keyboard map (glyph, hint, key `1–6`). |
 | Router | `navigation/useTabRouter.js` | Hash routes (`#/home` … `#/live`), View Transitions with a 380 ms skip budget, a 900 ms safety release, queued intents, per-tab scroll restore, and `replace: true` history sync so back/forward stay clean. |
 | Nav bar | `components/BrainNav.jsx` | Gooey SVG-filter pill bar with a morphing indicator, roving tabindex, `variant="top"` (header) and `variant="bottom"` (mobile dock). |
-| Palette | `components/CommandPalette.jsx` | `⌘K` / `Ctrl+K` / `/` — fuzzy search over tabs, commands, plans and titles; arrows + Enter. |
+| Palette | `components/CommandPalette.jsx` | `⌘K` / `Ctrl+K` / `/` — fuzzy search over tabs, commands and titles; arrows + Enter. |
 | Panel | `components/TabView.jsx` | `role="tabpanel"`, direction-aware View Transition, keyframe fallback, pointer-swipe to change tab. |
 
 **Shortcuts:** `1`–`6` tabs · `Alt + ←/→` step · `⌘K` palette · `⌘F` / `/` search · `⌘,` / `?` settings · `Esc` closes ·
@@ -72,9 +72,9 @@ suppressed while a dialog (PIN pad, player, drawer) is open — the player is a 
 **In the player:** `Space`/`K` play · `←/→` skip interval · `↑/↓` volume · `M` mute · `F` fullscreen ·
 `C` captions · `P` picture-in-picture · `[`/`]` speed · `?` shortcut map · `Esc` leave fullscreen.
 
-| Home | Browse | Plans |
+| Home | Browse | Library |
 |---|---|---|
-| ![Home](./docs/tab-home.png) | ![Browse](./docs/tab-browse.png) | ![Plans](./docs/tab-plans.png) |
+| ![Home](./docs/tab-home.png) | ![Browse](./docs/tab-browse.png) | ![Library](./docs/my-list.png) |
 
 | Profiles | Live | Story |
 |---|---|---|
@@ -117,7 +117,7 @@ data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
 | Downloads | quality (720p / 1080p / 4K), **Wi-Fi only**, storage + clear |
 | Keyboard | single-key shortcuts on/off, **vim keys** |
 | Performance | **Lite mode** — drops every WebGL backdrop and caps quality at 720p |
-| Notifications | new releases, recommendations, plan changes, undo toasts |
+| Notifications | new releases, recommendations, profile switches, undo toasts |
 | App | **install** (PWA), **offline app shell** status, version |
 | Experimental | **page transition** (slide / fade / zoom / off), mini player on close, PIN for adult profiles |
 | Advanced | **live diagnostics** (fps, GPU, canvases, DPR, storage, network) and **export / import settings JSON** |
@@ -168,9 +168,10 @@ shelves with progress bars, the player resumes where you stopped, and removals o
 
 Every poster carries a **⤓** button. Downloads run a real state machine
 (`downloading → paused → ready`) with simulated transfer progress, per-title quality, a header badge
-and a drawer with pause / resume / delete / "remove all".
+and a drawer with pause / resume / delete / "remove all". Entries are labelled honestly as **site
+sample media** — playback streams from the server, so it needs a connection.
 
-* completed items become **Play offline** entries and show a green ✓ on the poster
+* completed entries show a green ✓ on the poster and a **Play** action in the drawer
 * the player reports `Offline copy` in its meta line and a `⤓ offline` chip
 * quality, Wi-Fi-only and clearing live in **Settings → Downloads**
 
@@ -193,7 +194,7 @@ shows its rating pill. Kids mode takes the grid from 12 titles to 6.
 
 ## Activity feed
 
-Download-started, download-complete and plan-change events go to `NotificationsContext` (persisted,
+Download-started, download-complete and profile events go to `NotificationsContext` (persisted,
 capped at 40). The header bell carries an unread badge; opening the Activity tab shows the feed and
 clears the badge.
 
@@ -203,17 +204,16 @@ clears the badge.
 
 ## Profiles & PIN
 
-The avatar in the header opens a profile switcher (avatars, tier chips, KIDS/PIN tags, active tick).
-Three profiles ship:
+The avatar in the header opens a profile switcher (avatars, KIDS/PIN tags, active tick). Profiles
+are real: they live in `sf_profiles` on the server, scoped to this device's id, and you create them
+on the Profiles tab (name, avatar, kids flag, optional PIN).
 
-| Profile | Tier | Gate |
-|---|---|---|
-| Thandi M. | Premium 4K | 4-digit PIN (`1234`) |
-| Sipho K. | Standard 1080p | none |
-| Kids Zone | Free 720p | flips **kids mode** + 13+ ceiling automatically |
-
-The PIN pad accepts keyboard digits or taps, shakes on a wrong code, unlocks for the session and can
-be turned off in **Settings → Experimental**.
+* **PINs are optional** — 4 digits, bcrypt-hashed server-side, no default and no hint anywhere.
+  Setting, changing and removing them happens on the Profiles tab; verification runs through
+  `POST /api/v1/profiles/:id/verify` and is rate limited to 10 attempts per hour per device.
+* A **kids profile** flips kids mode + the 13+ ceiling automatically when active.
+* The PIN pad accepts keyboard digits or taps, shakes on a wrong code, unlocks for the session and
+  can be turned off in **Settings → Experimental**.
 
 | Switcher | PIN gate | Kids profile |
 |---|---|---|
@@ -298,7 +298,7 @@ poster behind the player stage: `blur(46px) saturate(190%)` at 55% opacity on de
 on phones. It is skipped entirely in Lite mode and in Solid mode.
 
 **Trailers** — the title page's Trailer action sets `trailerMode`, which opens the player with
-`trailer` and therefore with ads disabled (`showAds = planAds && !trailer`). The head shows a red
+`trailer` and therefore with no ad (the app is free with ads; trailers never carry one). The head shows a red
 TRAILER chip, and `onEnded` calls `onTrailerEnd` so you land back on the title page instead of the
 "Finished" screen.
 
@@ -361,43 +361,31 @@ Consumption is derived, never mutated during render: `StreamingPlayer`'s `onNext
 head first and only falls back to autoplay when the queue is empty. (An earlier version shifted the
 list inside a state updater — a side effect in an updater, and a bug worth not repeating.)
 
-## Plans, billing and a sleep timer
+## Library, ads and a sleep timer
 
-**Billing period** — `PlansTab` holds a local `monthly` / `annual` switch. Annual is ten months of
-the monthly price (`priceFor(id)`), so the cards read `R1090/yr` with a `Save R218` badge instead of
-inventing a discount. The toggle is a glass pill on desktop and a full-width pair on phones.
+**Library** — the third tab is an honest home for your data: cards for My List, the queue, downloads
+and collections with live counts, plus a shelf of what is saved on this device. There are no paid
+plans, no billing history and no gift cards — StreamFlix is free with ads.
 
-**Billing history** — `BillingHistory` renders the last three cycles for the current tier with a
-`Receipt` button per row that builds a plain-text tax invoice (`streamflix-SF-####.txt`) as a Blob
-and downloads it. On the Free tier there is no fake `R0` history: it shows a single honest
-"nothing has been charged" note instead.
+**Ads** — every full playback starts with a skippable pre-roll (one mid-roll at 50% on longer
+titles) served from the same presigned media pipeline as the content. Trailers never carry one.
 
 **Sleep timer** — the chip in the player HUD cycles `off → 15 → 30 → 45 → 60` minutes, writes
 `settings.sleepTimer`, and flashes the new value. When playback reaches that many minutes the
 player pauses and offers to resume, exactly as the Settings slider always did — the chip is just
 a faster way in.
 
-![Billing history and the annual toggle](./docs/plans-billing.png)
-
-**Currency** — a second pill beside the billing toggle switches ZAR ↔ USD. `priceFor()` reads the
-same monthly base in either currency, annual stays ten months, and `BillingHistory` inherits the
-choice so the rows and the downloaded receipts print the same symbol.
-
-**FAQ** — four questions under the billing block (switching, ads, devices, downloads) as a glass
-accordion, one open at a time.
-
-![Billing history and the plan questions](./docs/plans-faq.png)
-
 **Watch tonight** — the Browse bar's dice button picks a random title from the *currently filtered*
 set rather than the whole catalogue, so the genre chips and the sort still mean something.
 
 ## Top 10, coming soon and gestures
 
-**Top 10** — `src/components/TopTen.jsx` scores the catalogue on match percentage and release
-year, then renders a horizontally scrolling board of big outlined numerals (`-webkit-text-stroke`)
-beside each poster. The ranking is deterministic, so the board is identical on every device.
+**Top 10** — `src/components/TopTen.jsx` scores the catalogue on rating (when one exists) and
+release year, then renders a horizontally scrolling board of big outlined numerals
+(`-webkit-text-stroke`) beside each poster. The ranking is deterministic, so the board is
+identical on every device; titles without a real rating render no rating chip at all.
 
-**Coming soon** — `src/data/comingSoon.js` holds four premieres with fixed ISO dates;
+**Coming soon** — the slate is served by `/api/v1/catalog` (`sf_coming_soon` rows);
 `countdown()` renders `in 4d 19h` / `in 3h 12m` / `in 8m` and a single 60-second interval keeps
 every chip fresh. **Remind me** writes `streamflix.reminders.v1`, listens for `storage` events so
 other tabs follow, and pushes an entry through `NotificationsContext` — which is why the bell
@@ -476,23 +464,26 @@ on screen).
 
 ## Live TV guide
 
-The Live tab now carries a working **EPG** under its signal test:
+The Live tab carries a working **EPG** under its signal test, driven by the real server-side
+schedule (`sf_schedule`):
 
 * **Six channels** (StreamFlix One, Noir, Neon, Laugh Track, After Dark, Kids Zone), each with a
   curated pool — *Kids Zone* only shows 7+, *After Dark* only 16+.
-* **Four upcoming slots per channel**, each block sized by its runtime (30/45/60/90 min), starting
-  at the previous hour so there is always something already playing.
+* **Back-to-back slots all day**, each block sized by its runtime (30/45/60/90 min). The guide
+  fetches today + tomorrow from `GET /api/v1/epg`; the API generates and stores any missing days
+  first (14 kept warm), so the grid is always deterministic per day.
 * The **on-air** slot gets a red border, a live dot, a ▶ shortcut and a progress bar that advances;
-  the grid rebuilds every 30 s and is deterministic per day (`lib/epg.js`).
-* Clicking a slot opens the **title sheet**; ▶ plays the channel's current programme.
+  the client recomputes "live" from the clock every 30 s.
+* Clicking a slot opens the **title sheet**; ▶ plays the channel's current programme. Loading and
+  error states are honest — if the schedule service is unreachable the guide says so and offers a
+  retry.
 
-**Gift cards** live on the Plans page: paste any `SF-XXXX-XXXX` code and three months of credit
-(R567) lands on the account, persisted in `streamflix.credit.v1`, with an inline error for anything
-that doesn't match the shape.
+The former gift-card redemption (any `SF-XXXX-XXXX` code adding credit) was fake — it has been
+removed entirely, along with the Plans page it lived on.
 
-| TV guide | Gift cards |
+| TV guide | On a phone |
 |---|---|
-| ![TV guide](./docs/tv-guide.png) | ![Gift cards](./docs/gift-card.png) |
+| ![TV guide](./docs/tv-guide.png) | ![TV guide mobile](./docs/tv-guide-mobile.png) |
 
 ---
 
@@ -501,8 +492,10 @@ that doesn't match the shape.
 Tapping a poster (grid, shelf, carousel, search result, Story row or collection chip) opens a
 **title sheet** rather than jumping straight into playback:
 
-* **Hero** with the poster art, genre · year, match %, runtime, maturity badge and quality pill.
-* **Synopsis + cast** — twelve hand-written loglines in `data/catalog.js` (`synopsis`, `cast`).
+* **Hero** with the poster art, genre · year, the rating (only when a real one exists), runtime,
+  maturity badge and quality pill.
+* **Synopsis + cast** — the twelve loglines and cast lists served by `GET /api/v1/catalog`
+  (rows in `sf_titles`; mapped in `data/catalog.js`).
 * **One action row** — Play/Resume, My List, 👍/👎, Collection (opens the drawer focused on this
   title) and Download (shows live progress, then “✓ Downloaded”).
 * **Resume bar** when you are partway through, and **“More like this”** — same genre first, then
@@ -593,7 +586,8 @@ fullscreen.
 * **Shortcut map** — `?` opens a 10-row cheat sheet inside the player.
 * **Robust states** — buffering dots, an error card with *Retry*, *Replay*, and an up-next countdown
   with *Cancel*.
-* Free tier: pre-roll + one mid-roll at 50 %, skippable after 5 s; local demo clips so playback works offline.
+* Ads: a skippable pre-roll + one mid-roll at 50 %; playback streams the site's real sample clips
+  from Cloudflare R2 via short-lived presigned URLs minted by `/api/v1/stream/<key>`.
 
 | Controls | Fullscreen | Shortcuts | Up next |
 |---|---|---|---|
@@ -607,26 +601,31 @@ The speed popover and the Playback settings group:
 
 ---
 
-## Subscription + ads model
+## Profiles, ads and the watchlist
 
-`src/context/SubscriptionContext.jsx` is the single source of truth:
+`src/context/ProfilesContext.jsx` is the single source of truth for who is watching:
 
 ```js
-tier        // 'free' | 'standard' | 'premium'
-showAds     // tier === 'free'
-maxQuality  // 720p | 1080p | 4K
-setTier     // switches plan from anywhere
-profile     // active profile name
+profiles      // real rows from /api/v1/profiles (scoped to this device's id)
+active        // the profile currently watching (persisted locally)
+kids          // active.kid → drives the catalogue ceiling
+createProfile / setPin / verifyPin   // server-backed, PINs bcrypt-hashed
 ```
 
-Everything reacts to it: nav badge, plan cards, profile cards, and `StreamingPlayer` (the ad gate and
-the quality ceiling both follow the tier). The ad clip is `AD_VIDEO` in `src/data/catalog.js`.
+Everything reacts to it: the header avatar, kids mode, the profile switcher and the PIN pad
+(verification is rate limited server-side, and there is no default PIN — ever). The app is free with
+ads, so `StreamingPlayer` always runs the ad gate (trailers except it); the ad clip comes from the
+same presigned pipeline (`/api/v1/stream/ad`).
+
+My List (`src/context/LibraryContext.jsx`) syncs to the device-scoped server watchlist —
+`GET/POST/DELETE /api/v1/watchlist` — merging server rows on load and pushing every toggle; sync
+failures show in the header banner instead of pretending to be saved.
 
 ---
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **2.16.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **3.0.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -647,11 +646,14 @@ and previews keep working.
 ```
 streamflix/
 ├── index.html
+├── api/[[...path]].js          # the whole backend: one Vercel serverless function
+├── sql/001_schema.sql          # sf_ tables + seeds (idempotent)
+├── tests/api.test.mjs          # backend tests with a mocked pg layer (node --test)
+├── .env.example                # required environment variables
 ├── vite.config.js               # host 0.0.0.0:5173, allowedHosts: true (previews/tunnels)
 ├── public/
 │   ├── posters/p1..p12.jpg      # local posters
-│   ├── avatars/a1..a3.jpg
-│   └── media/clip-1..4.mp4      # local demo clips + ad.mp4 (ffmpeg Ken Burns)
+│   └── avatars/a1..a3.jpg
 └── src/
     ├── main.jsx
     ├── App.jsx                  # tab shell, five sections, player modal, panels
@@ -663,12 +665,13 @@ streamflix/
     │   └── useTabRouter.js
     ├── i18n/strings.js          # en / zu / af + useT()
     ├── context/
-    │   ├── SubscriptionContext.jsx  # tier, ads, quality cap, profile
+    │   ├── CatalogContext.jsx       # catalogue + stats from /api/v1 (loading/error states)
+    │   ├── ProfilesContext.jsx      # server-backed profiles, active profile, PIN ops
     │   ├── SettingsContext.jsx      # preferences + theme tokens + cross-tab sync
-    │   ├── LibraryContext.jsx       # My List, progress, downloads
+    │   ├── LibraryContext.jsx       # My List (+ server watchlist sync), progress, downloads
     │   └── NotificationsContext.jsx # activity feed
     ├── data/
-    │   ├── catalog.js           # CATALOG, FEATURED, GENRES, PROFILES, ratings, allowsTitle()
+    │   ├── catalog.js           # UI rules + API row mappers (content comes from /api/v1/catalog)
     │   └── changelog.js
     └── components/
         ├── FlexCarousel · OptionWheel · FluidGlass · ProfileCard · PixelCard
@@ -689,7 +692,7 @@ streamflix/
         ├── CollectionsPanel.jsx + .css # user lists drawer (create, rename, add, delete)
         ├── TitleSheet.jsx + .css    # pre-play detail sheet (synopsis, cast, actions, similar)
         ├── TvGuide.jsx + .css       # six-channel EPG for the Live tab
-        ├── ../lib/epg.js            # deterministic schedule builder
+        ├── ../lib/epg.js            # EPG fetch + guide mapping (schedule lives in sf_schedule)
         ├── ../../public/brand/      # logo + apple touch icon derived from the supplied artwork
         ├── Icon.jsx                 # 24px inline SVG icon set
         └── ../fonts.css             # @font-face + type tokens (bundled woff2)
@@ -701,10 +704,32 @@ Extra dependencies: `ogl` (WebGL2) and `@hugeicons/*` (`ProfileCard`).
 
 ---
 
+## Architecture — the real backend
+
+One serverless function (`api/[[...path]].js`) serves every `/api/*` route. It talks to **Supabase
+Postgres** (direct `pg` connection, all tables prefixed `sf_` — schema in `sql/001_schema.sql`,
+idempotent) and presigns **Cloudflare R2** media with hand-rolled SigV4 (no AWS SDK).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/catalog` | Featured titles with real metadata, the coming-soon slate and series episodes (`s-maxage=300`). |
+| `GET /api/v1/stream/:key` | Allowlisted media keys (`clip-1..4`, `ad`) → a 60-minute presigned R2 GET URL. |
+| `GET /api/v1/epg` | The live schedule: backfills any missing days (14 kept warm) into `sf_schedule`, then returns today + tomorrow per channel. |
+| `GET /api/v1/stats` | Real counts: titles, episodes, coming-soon rows, channels. |
+| `GET/POST /api/v1/profiles` · `PATCH /api/v1/profiles/:id` · `POST /api/v1/profiles/:id/verify` | Per-device profiles; optional 4-digit PIN stored bcrypt-hashed (never a default), verification rate-limited to 10/hour/device. |
+| `GET/POST/DELETE /api/v1/watchlist` | Device- or profile-scoped saved titles (idempotent). |
+
+The schedule is deterministic (FNV-hashed slots over the real titles, per-channel genre/maturity
+pools), so the guide is stable per day and backfills invisibly. Client-side, `src/lib/api.js` is the
+single fetch layer (no mock fallbacks — failures surface as visible errors), and presigned stream
+URLs are memoised briefly so the hover-preview → play → mini-player sequence reuses one signature.
+
 ## Deploying
 
 Vercel-ready out of the box: `vercel.json` sets the Vite preset, `npm run build` as the build command,
-`dist` as the output directory and immutable caching for `/assets`, `/media`, `/posters`, `/avatars`.
+`dist` as the output directory, immutable caching for `/assets`, sensible caching for
+`/posters`, `/avatars`, `/brand`, `/icons`, `/fonts`, no-cache on the HTML, and a CSP
+`frame-ancestors` that allows embedding from justins-desktop.vercel.app.
 
 ```bash
 npm run build
@@ -712,9 +737,12 @@ npx vercel deploy --prod
 ```
 
 Routing is hash-based (`/#/browse`), so no SPA rewrites are needed and every deep link survives a
-refresh. There are no environment variables — all state lives in `localStorage`. See
-[DEPLOY.md](./DEPLOY.md) for the live project details, the drag-and-drop path and the deployment
-protection note.
+refresh; `/api/*` is never rewritten over. Set the environment variables from
+[`.env.example`](./.env.example) in the Vercel project (`SUPABASE_DB_URL`, `R2_ENDPOINT`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `APP_NAME`), then apply
+`sql/001_schema.sql` to the database once. Preferences and viewing progress still live in
+`localStorage`; the catalogue, schedule, profiles and watchlist live in Postgres, and the media in
+R2. See [DEPLOY.md](./DEPLOY.md) for the live project details.
 
 ---
 
@@ -755,5 +783,5 @@ This repo is the web build; the same components drop into an Expo app:
    one WebGL context alive at a time on low-end Android (Lite mode already models this).
 4. **Player** — swap `<video>` for `expo-video`; keep the same `showAds` gate and download state machine
    (`expo-file-system` for real offline files).
-5. **Payments** — RevenueCat on mobile, Stripe on web, both writing the same `entitlement` that drives `tier`.
+5. **Streaming** — swap the presigned-MP4 pipeline for HLS/DASH manifests behind the same `/api/v1/stream` contract.
 6. **Desktop** — wrap the Vite build with Tauri or Electron pointing at `dist/`.

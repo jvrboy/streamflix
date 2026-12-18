@@ -14,10 +14,11 @@ import CommandPalette from './components/CommandPalette';
 import TabView from './components/TabView';
 import { TABS } from './navigation/tabs';
 import { useTabRouter } from './navigation/useTabRouter';
-import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
+import { CatalogProvider, useCatalog } from './context/CatalogContext';
+import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
 import QuickActions from './components/QuickActions';
 import { createPressHandlers } from './lib/pressHandlers';
 import TopTen, { rankTopTen } from './components/TopTen';
@@ -40,16 +41,19 @@ import { PartyProvider, useParty } from './context/PartyContext';
 import WhatsNew from './components/WhatsNew';
 import { APP_VERSION } from './data/changelog';
 import { useT } from './i18n/strings';
-import { CATALOG, FEATURED, GENRES, PROFILES, allowsTitle } from './data/catalog';
+import { allowsTitle } from './data/catalog';
+import { useEpg, liveSlot } from './lib/epg';
+import { resolveStreamUrl } from './lib/api';
 
 const SEEN_KEY = `streamflix.whatsnew.${APP_VERSION}`;
 
 function Shell() {
-  const { tier, setTier, profile, setProfile, showAds, profileHandle, setProfileHandle, kids, setKids } = useSubscription();
   const settings = useSettings();
   const party = useParty();
   const library = useLibrary();
   const notifications = useNotifications();
+  const { catalog, featured, comingSoon, stats, genres, loading: catalogLoading, error: catalogError, reload: reloadCatalog } = useCatalog();
+  const { profiles, active, activeId, profileName, kids, loading: profilesLoading, error: profilesError, refresh: refreshProfiles, activate, createProfile, setPin, verifyPin } = useProfiles();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -59,13 +63,6 @@ function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const [detail, setDetail] = useState(null);
-  const [credit, setCredit] = useState(() => {
-    try {
-      return Number(localStorage.getItem('streamflix.credit.v1') || 0) || 0;
-    } catch (error) {
-      return 0;
-    }
-  });
   const [collectionFocus, setCollectionFocus] = useState(null);
   const [pinTarget, setPinTarget] = useState(null);
   const [mini, setMini] = useState(null);
@@ -152,17 +149,13 @@ function Shell() {
 
   // maturity ceiling + kids mode filter the whole app
   const visibleCatalog = useMemo(
-    () => CATALOG.filter(item => allowsTitle(item, settings)),
-    [settings.maturityLimit, settings.kidsMode] // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const visibleFeatured = useMemo(
-    () => FEATURED.filter(item => allowsTitle(item, settings)),
-    [settings.maturityLimit, settings.kidsMode] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (catalog || []).filter(item => allowsTitle(item, settings)),
+    [catalog, settings.maturityLimit, settings.kidsMode] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const t = useT();
   const tabs = useMemo(() => TABS.map(tab => ({ ...tab, label: t(`tab.${tab.id}`) })), [t]);
-  const wheelGenres = useMemo(() => ['All Titles', ...GENRES], []);
+  const wheelGenres = useMemo(() => ['All Titles', ...(genres || [])], [genres]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -219,11 +212,18 @@ function Shell() {
   const joinedFromLink = useRef(false);
   useEffect(() => {
     party.setSelf({
-      name: profile,
-      handle: profileHandle,
-      avatarUrl: PROFILES.find(p => p.handle === profileHandle)?.miniAvatarUrl || '',
+      name: profileName,
+      handle: activeId || 'guest',
+      avatarUrl: active?.avatar || '',
     });
-  }, [party, profile, profileHandle]);
+  }, [party, profileName, activeId, active]);
+
+  // kids mode follows the active profile (server-backed, per device)
+  useEffect(() => {
+    if (!active) return;
+    settings.set('kidsMode', !!active.kid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
 
   useEffect(() => {
     if (joinedFromLink.current) return;
@@ -240,22 +240,31 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openDetail = useCallback((item) => {
-    if (item) setDetail(item);
-  }, []);
+  const openDetail = useCallback(
+    (item) => {
+      if (!item) return;
+      setDetail((catalog || []).find(c => c.id === item.id) || item);
+    },
+    [catalog]
+  );
 
-  const openTitle = useCallback((item) => {
-    const found = CATALOG.find(c => c.title === item.title) || CATALOG[0];
-    setMini(null);
-    setSelected(found);
-  }, []);
+  const openTitle = useCallback(
+    (item) => {
+      if (!item) return;
+      const found = (catalog || []).find(c => c.id === item.id) || (catalog || []).find(c => c.title === item.title) || item;
+      setMini(null);
+      setSelected(found);
+    },
+    [catalog]
+  );
 
   // shareable deep links: #/<tab>?title=<id> opens that title's sheet on load
+  // (re-applied once the catalogue arrives from the backend)
   useEffect(() => {
     const apply = () => {
       const match = window.location.hash.match(/[?&]title=([\w-]+)/);
-      if (!match) return;
-      const item = CATALOG.find(entry => entry.id === match[1]);
+      if (!match || !catalog) return;
+      const item = catalog.find(entry => entry.id === match[1]);
       if (!item) return;
       setMini(null);
       setDetail(item);
@@ -263,7 +272,7 @@ function Shell() {
     apply();
     window.addEventListener('hashchange', apply);
     return () => window.removeEventListener('hashchange', apply);
-  }, []);
+  }, [catalog]);
 
   const remind = useCallback((row, on) => {
     notify(on ? `Reminder set for ${row.title}` : `Reminder removed for ${row.title}`);
@@ -276,7 +285,7 @@ function Shell() {
     }
   }, [notify, notifications]);
 
-  const topTen = useMemo(() => rankTopTen(CATALOG, 10), []);
+  const topTen = useMemo(() => rankTopTen(catalog || [], 10), [catalog]);
 
   // a finished transfer becomes a toast + a feed entry
   const previousDownloads = useRef({});
@@ -285,7 +294,7 @@ function Shell() {
     Object.entries(next).forEach(([id, download]) => {
       const was = previousDownloads.current[id];
       if (download.state === 'ready' && was?.state !== 'ready') {
-        const item = CATALOG.find(entry => entry.id === id);
+        const item = (catalog || []).find(entry => entry.id === id);
         if (item) {
           notify(`${item.title} is ready offline`);
           pushEvent('Download complete', `${item.title} · ${download.quality} — available offline.`, '⤓');
@@ -293,37 +302,22 @@ function Shell() {
       }
     });
     previousDownloads.current = next;
-  }, [library.downloads, notify, pushEvent]);
-
-  const choosePlan = useCallback(
-    (plan, { jump = true } = {}) => {
-      setTier(plan);
-      if (settings.notifyPlan) {
-        notify(`Plan switched to ${plan.toUpperCase()} ${plan === 'free' ? '— ads on' : '— ad-free'}`);
-        pushEvent('Plan updated', `You are now on ${plan.toUpperCase()}${plan === 'free' ? ' with ads' : ' — ad-free'}.`, '◇');
-      }
-      if (jump) router.go('plans');
-    },
-    [notify, pushEvent, router, setTier, settings.notifyPlan]
-  );
+  }, [library.downloads, catalog, notify, pushEvent]);
 
   const activateProfile = useCallback(
     (p) => {
-      setProfile(p.name);
-      setProfileHandle(p.handle);
-      setTier(p.tier);
-      setKids(!!p.kids);
-      settings.set('kidsMode', !!p.kids);
+      activate(p);
+      settings.set('kidsMode', !!p.kid);
       setProfileMenuOpen(false);
-      notify(`Profile: ${p.name} · ${p.tier}${p.kids ? ' · kids' : ''}`);
-      pushEvent('Profile switched', `Now watching as ${p.name}`, '◎');
+      notify(`Profile: ${p.name}${p.kid ? ' \u00b7 kids' : ''}`);
+      pushEvent('Profile switched', `Now watching as ${p.name}`, '\u25ce');
     },
-    [notify, pushEvent, setKids, setProfile, setProfileHandle, setTier, settings]
+    [activate, notify, pushEvent, settings]
   );
 
   const chooseProfile = useCallback(
     (p) => {
-      if (settings.requirePin && p.pin && !unlocked.current.has(p.handle)) {
+      if (settings.requirePin && p.hasPin && !unlocked.current.has(p.id)) {
         setPinTarget(p);
         return;
       }
@@ -350,8 +344,8 @@ function Shell() {
   );
 
   const surpriseMe = useCallback(() => {
-    const pool = visibleCatalog.length ? visibleCatalog : CATALOG;
-    let pick = pool[Math.floor(Math.random() * pool.length)];
+    const pool = visibleCatalog;
+    if (!pool.length) return;
     // never repeat the sheet you are already looking at
     if (detail && pool.length > 1) {
       pick = pool.filter(item => item.id !== detail.id)[Math.floor(Math.random() * (pool.length - 1))];
@@ -366,8 +360,6 @@ function Shell() {
   };
 
   const tabProps = {
-    tier,
-    showAds,
     isMobile,
     genre,
     setGenre,
@@ -376,43 +368,28 @@ function Shell() {
     filtered,
     openTitle,
     openDetail,
-    choosePlan,
-    chooseProfile,
-    profile,
     go: router.go,
+    chooseProfile,
     settings,
     library,
     toggleListItem,
     toggleDownload,
     notifications,
-    activeProfileHandle: profileHandle,
     pressFor,
     onQuick: setQuick,
     pushEvent,
     notify,
-    credit,
     surpriseMe,
     topTen,
     remind,
-    onRedeem: (months) => {
-      setCredit(current => {
-        const next = current + months * 189;
-        try {
-          localStorage.setItem('streamflix.credit.v1', String(next));
-        } catch (error) {
-          /* ignore */
-        }
-        return next;
-      });
-      notify(`Gift card redeemed · R${months * 189} credit added`);
-      pushEvent('Gift card redeemed', `${months} months of credit`, '🎁');
-    },
     onAddToCollection: (item) => {
       setCollectionFocus(item);
       setCollectionsOpen(true);
     },
     catalog: visibleCatalog,
-    featured: visibleFeatured,
+    featured: visibleCatalog,
+    comingSoon,
+    stats,
     t,
   };
 
@@ -528,9 +505,8 @@ function Shell() {
             >
               <Icon name="settings" size={17} />
             </button>
-            <span className={`tier-badge tier-${tier}`}>
-              {tier.toUpperCase()}
-              {showAds ? ' · ADS' : ' · AD-FREE'}
+            <span className="tier-badge tier-free" title="StreamFlix is free and ad-supported">
+              FREE · ADS
             </span>
             <button
               className="version-chip"
@@ -544,18 +520,26 @@ function Shell() {
               <button
                 type="button"
                 className="avatar-dot avatar-btn"
-                aria-label={`Profile ${profile} — switch profile`}
+                aria-label={`Profile ${profileName} — switch profile`}
                 aria-expanded={profileMenuOpen}
                 onClick={() => setProfileMenuOpen(open => !open)}
               >
-                {profile.slice(0, 1)}
+                {profileName.slice(0, 1)}
                 {kids && <i className="avatar-btn__kids" aria-hidden="true">K</i>}
               </button>
               <ProfileMenu
                 open={profileMenuOpen}
                 onClose={() => setProfileMenuOpen(false)}
-                profiles={PROFILES}
-                activeHandle={profileHandle}
+                profiles={(profiles || []).map(p => ({
+                  id: p.id,
+                  name: p.name,
+                  title: p.kid ? 'Kids profile' : 'Profile on this device',
+                  avatarUrl: p.avatar,
+                  miniAvatarUrl: p.avatar,
+                  hasPin: p.has_pin,
+                  kid: p.kid,
+                }))}
+                activeId={activeId}
                 onSelect={chooseProfile}
                 onManage={() => {
                   setProfileMenuOpen(false);
@@ -567,11 +551,24 @@ function Shell() {
         </div>
       </header>
 
+      {(catalogError || library.syncError) && (
+        <div className="api-banner" role="alert">
+          <span>
+            {catalogError
+              ? `The catalogue could not be loaded — ${catalogError.message || 'the service is unreachable.'}`
+              : 'My List changes could not be synced to the server — they are still saved on this device.'}
+          </span>
+          {catalogError && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={reloadCatalog}>Retry</button>
+          )}
+        </div>
+      )}
+
       <main className="stage">
         <TabView id={router.active} direction={router.direction} onSwipe={router.step}>
           {router.active === 'home' && <HomeTab {...tabProps} />}
           {router.active === 'browse' && <BrowseTab {...tabProps} />}
-          {router.active === 'plans' && <PlansTab {...tabProps} />}
+          {router.active === 'library' && <LibraryTab {...tabProps} />}
           {router.active === 'profiles' && <ProfilesTab {...tabProps} />}
           {router.active === 'live' && <LiveTab {...tabProps} />}
           {router.active === 'stats' && <StatsTab {...tabProps} />}
@@ -594,7 +591,6 @@ function Shell() {
         onClose={() => setPaletteOpen(false)}
         onTab={(id) => router.go(id)}
         onTitle={(item) => openTitle(item)}
-        onPlan={(plan) => choosePlan(plan, { jump: false })}
         commands={[
           {
             id: 'cmd:settings',
@@ -766,8 +762,9 @@ function Shell() {
         open={!!pinTarget}
         profile={pinTarget}
         onClose={() => setPinTarget(null)}
+        onVerify={(code) => verifyPin(pinTarget.id, code)}
         onSuccess={() => {
-          unlocked.current.add(pinTarget.handle);
+          unlocked.current.add(pinTarget.id);
           activateProfile(pinTarget);
           setPinTarget(null);
         }}
@@ -901,7 +898,7 @@ function Shell() {
               }}
               itemId={selected.id}
               title={selected.title}
-              streamUrl={selected.streamUrl}
+              videoKey={selected.videoKey}
               poster={selected.src}
               onClose={() => {
                 if (trailerMode) {
@@ -925,18 +922,16 @@ function Shell() {
               }}
               onNext={() => {
                 const queued = library.queue.find(id => id !== selected.id);
-                const nextItem = queued ? CATALOG.find(c => c.id === queued) : null;
+                const nextItem = queued ? (catalog || []).find(c => c.id === queued) : null;
                 if (nextItem) {
                   library.queueRemove(queued);
                   setSelected(nextItem);
                   return;
                 }
-                const index = CATALOG.findIndex(c => c.id === selected.id);
-                setSelected(CATALOG[(index + 1) % CATALOG.length]);
-              }}
-              onUpgrade={() => {
-                setSelected(null);
-                choosePlan('premium');
+                const list = catalog || [];
+                if (!list.length) return;
+                const index = list.findIndex(c => c.id === selected.id);
+                setSelected(list[(index + 1) % list.length]);
               }}
             />
           </div>
@@ -965,7 +960,21 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings, library, toggleListItem, t, catalog, featured, notify, surpriseMe, topTen, remind, pressFor }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggleListItem, t, catalog, featured, comingSoon, stats, notify, surpriseMe, topTen, remind, pressFor }) {
+  if (!catalog) {
+    // the catalogue loads from the backend — show an honest placeholder
+    return (
+      <section className="hero">
+        <div className="hero-content">
+          <p className="eyebrow">{t('hero.eyebrow')}</p>
+          <h1>{t('hero.title1')}<br />{t('hero.title2')}</h1>
+          <p className="hero-sub">{t('hero.sub')}</p>
+          <p className="hero-hint">Loading the catalogue…</p>
+        </div>
+        <div className="hero-carousel" aria-busy="true" />
+      </section>
+    );
+  }
   const likedGenres = (() => {
     const scores = {};
     Object.entries(library.ratings || {}).forEach(([id, value]) => {
@@ -1009,8 +1018,8 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
           <h1>{t('hero.title1')}<br />{t('hero.title2')}</h1>
           <p className="hero-sub">{t('hero.sub')}</p>
           <div className="hero-cta">
-            <button className="btn btn-red btn-lg" onClick={() => openTitle(featured[0] || catalog[0])}>▶ {t('hero.play')}</button>
-            <button className="btn btn-ghost btn-lg" onClick={() => go('plans')}>{t('hero.plans')}</button>
+            <button className="btn btn-red btn-lg" onClick={() => featured[0] && openTitle(featured[0])}>▶ {t('hero.play')}</button>
+            <button className="btn btn-ghost btn-lg" onClick={() => go('browse')}>{t('hero.browse')}</button>
             <button className="btn btn-ghost btn-lg hero-dice" type="button" onClick={() => surpriseMe?.()}>
               <Icon name="dice" size={17} /> Surprise me
             </button>
@@ -1049,11 +1058,11 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
         </div>
       </section>
 
-      <section className="stats">
-        <div className="stat"><Counter value={15000} fontSize={34} fontWeight={800} /><span className="stat-label">Titles</span></div>
-        <div className="stat"><Counter value={190} fontSize={34} fontWeight={800} /><span className="stat-label">Countries</span></div>
-        <div className="stat"><Counter value={270} fontSize={34} fontWeight={800} suffix="M" /><span className="stat-label">Members</span></div>
-        <div className="stat"><Counter value={98} fontSize={34} fontWeight={800} suffix="%" /><span className="stat-label">Satisfaction</span></div>
+      <section className="stats" aria-label="Catalogue stats">
+        <div className="stat">{stats ? <Counter value={stats.title_count} fontSize={34} fontWeight={800} /> : <span className="stat-loading">…</span>}<span className="stat-label">Titles</span></div>
+        <div className="stat">{stats ? <Counter value={stats.episode_count} fontSize={34} fontWeight={800} /> : <span className="stat-loading">…</span>}<span className="stat-label">Episodes</span></div>
+        <div className="stat">{stats ? <Counter value={stats.coming_soon_count} fontSize={34} fontWeight={800} /> : <span className="stat-loading">…</span>}<span className="stat-label">Coming soon</span></div>
+        <div className="stat">{stats ? <Counter value={stats.channel_count} fontSize={34} fontWeight={800} /> : <span className="stat-loading">…</span>}<span className="stat-label">Live channels</span></div>
       </section>
 
       <TopTen items={topTen} onOpen={openDetail} />
@@ -1102,7 +1111,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
         </section>
       )}
 
-      <ComingSoon catalog={catalog} onOpen={openDetail} onRemind={remind} />
+      <ComingSoon catalog={catalog} entries={comingSoon} onOpen={openDetail} onRemind={remind} />
 
       <section className="promo">
         <div className="promo-text">
@@ -1114,19 +1123,19 @@ function HomeTab({ isMobile, openTitle, openDetail, go, tier, showAds, settings,
             <button className="btn btn-ghost" onClick={() => go('browse')}>Browse all →</button>
           </div>
           <p className="tiny-note">
-            You are on the <strong>{tier.toUpperCase()}</strong> plan{showAds ? ' with pre-roll ads' : ' with no ads'}.
+            StreamFlix is free with ads — playback streams the site’s sample clips from the server.
           </p>
         </div>
         <div className="promo-glass">
           {settings.lite ? (
             <div className="promo-lite">
-              <img src={FEATURED[0].src} alt={FEATURED[0].alt} />
+              <img src={featured[0].src} alt={featured[0].alt} />
               <p>Lite mode — the liquid-glass lens is paused to save GPU time.</p>
             </div>
           ) : (
           <FluidGlass
             text={'Look closer.\nWatch in 4K.'}
-            src={FEATURED[0].src}
+            src={featured[0].src}
             shape="lens"
             size={260}
             refraction={1}
@@ -1205,13 +1214,40 @@ const LENGTHS = [
   { id: 'long', label: '130m+', hint: 'Longer than 130 minutes' },
 ];
 
+/* ── hover preview: fetches a fresh presigned URL from the backend ── */
+function CardPreview({ item, poster }) {
+  const [sourceUrl, setSourceUrl] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    if (!item?.videoKey) return undefined;
+    resolveStreamUrl(item.videoKey)
+      .then((url) => { if (alive) setSourceUrl(url); })
+      .catch(() => { /* the poster stays — no fake preview */ });
+    return () => { alive = false; };
+  }, [item?.videoKey]);
+  if (!sourceUrl) return null;
+  return (
+    <video
+      className="card-preview is-on"
+      src={sourceUrl}
+      poster={poster}
+      autoPlay
+      muted
+      loop
+      playsInline
+      aria-hidden="true"
+    />
+  );
+}
+
 /* ──────────────────────────── BROWSE ──────────────────────────── */
 function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection, pressFor }) {
   const [hovered, setHovered] = React.useState(null);
   const [sort, setSort] = React.useState('match');
   const [length, setLength] = React.useState('any');
   const sorted = React.useMemo(() => {
-    const matchOf = item => Number.parseInt(String(item.rating || '').replace(/\D/g, ''), 10) || 0;
+    // rating-first (only real ratings exist), then release year
+    const matchOf = item => (Number.parseFloat(String(item.rating || '')) || 0) * 10 + (item.year ? item.year - 2000 : 0);
     const minsOf = item => Number.parseInt(item.duration, 10) || 0;
     const rows = filtered.filter(item => {
       if (length === 'short') return minsOf(item) < 100;
@@ -1281,7 +1317,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
           <div className="browse-sort">
             <span>Sort</span>
             <select value={sort} onChange={event => setSort(event.target.value)} aria-label="Sort titles">
-              <option value="match">Match</option>
+              <option value="match">Top rated</option>
               <option value="new">Newest</option>
               <option value="az">A–Z</option>
               <option value="short">Shortest</option>
@@ -1343,16 +1379,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
               <div className="card-img">
                 <img src={item.src} alt={item.alt} loading="lazy" />
                 {settings.previews && !settings.lite && hovered === item.id && (
-                  <video
-                    className="card-preview is-on"
-                    src={item.previewUrl}
-                    poster={item.src}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    aria-hidden="true"
-                  />
+                  <CardPreview item={item} poster={item.src} />
                 )}
                 <span className="card-age" title={`Rated ${item.maturity}+`}>{item.maturity}+</span>
                 <div className="card-rate">
@@ -1410,7 +1437,7 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
               <div className="card-body">
                 <h3>{item.title}</h3>
                 <p className="card-meta">{item.year} · {item.genre} · {item.duration} · {item.quality}</p>
-                <p className="card-rating">{item.rating}</p>
+                {item.rating && <p className="card-rating">{item.rating}</p>}
                 <button className="btn btn-red btn-sm">▶ Play</button>
               </div>
             </article>
@@ -1422,326 +1449,286 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
   );
 }
 
-/* ───────────────────────────── PLANS ──────────────────────────── */
-const PLAN_FAQ = [
-  {
-    q: 'Can I switch plans whenever I want?',
-    a: 'Yes. Moving up or down takes effect immediately and the plan badge, the ad gate and the quality cap all follow. There is no cancellation window and nothing to phone in for.',
-  },
-  {
-    q: 'What exactly do the pre-roll ads cost me?',
-    a: 'On Free, each title opens with one skippable pre-roll before the film starts — roughly ten seconds. Standard and Premium remove it entirely, including on trailers.',
-  },
-  {
-    q: 'How many people can watch at once?',
-    a: 'Free is one device, Standard is two, Premium is four. Profiles keep the recommendations, the queue and Continue Watching separate per person, and Kids Zone stays behind its own PIN.',
-  },
-  {
-    q: 'Do downloads expire?',
-    a: 'Downloads stay on the device until you remove them or clear site data. They are stored in the browser as demo clips, so the Downloads panel shows real sizes and real progress.',
-  },
-];
-function PlansTab({ tier, choosePlan, settings, t, onRedeem, credit, notify }) {
-  const cardStyle = { width: '100%', maxWidth: 320, height: 420 };
-  const [billing, setBilling] = useState('monthly');
-  const [currency, setCurrency] = useState('ZAR');
-  const [faq, setFaq] = useState(null);
-  const annual = billing === 'annual';
-  const symbol = currency === 'ZAR' ? 'R' : '$';
-  const BASE = { standard: { ZAR: 109, USD: 6 }, premium: { ZAR: 189, USD: 10 } };
-  const priceFor = id => {
-    const monthly = BASE[id]?.[currency] || 0;
-    if (!monthly) return { amount: `${symbol}0`, period: '/mo', badge: '' };
-    return annual
-      ? { amount: `${symbol}${monthly * 10}`, period: '/yr', badge: `Save ${symbol}${monthly * 2}` }
-      : { amount: `${symbol}${monthly}`, period: '/mo', badge: '' };
-  };
+/* ───────────────────────────── LIBRARY ─────────────────────────── */
+/**
+ * The Library tab — an honest home for everything saved on this device:
+ * My List (synced to the server watchlist), the queue, downloads and
+ * collections. No paid plans, no billing, no gift cards.
+ */
+function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
+  const ready = Object.values(library.downloads).filter(d => d.state === 'ready').length;
+  const listed = library.list
+    .map(id => (catalog || []).find(item => item.id === id))
+    .filter(Boolean)
+    .slice(0, 12);
+  const cards = [
+    { id: 'list', label: 'My List', value: library.count, hint: 'Saved for later — synced to your device watchlist', go: () => go('home') },
+    { id: 'queue', label: 'Queue', value: library.queue.length, hint: 'What plays next', go: () => setQueueOpen?.(true) },
+    { id: 'downloads', label: 'Downloads', value: library.downloadCount, hint: ready ? ready + ' ready · site sample media' : 'Site sample media', go: () => go('home') },
+    { id: 'collections', label: 'Collections', value: library.collectionCount, hint: 'Your own lists', go: () => go('home') },
+  ];
   return (
     <section className="plans">
-      {!settings.lite && (
-        <div className="plans-bg">
-          <Threads color="#ffffff" accentColor="#e50914" lineCount={70} thickness={0.6} amplitude={1.4} speed={0.5} opacity={0.35} enableMouseInteraction />
-        </div>
-      )}
       <div className="section-head center">
-        <p className="eyebrow">{t('plans.eyebrow')}</p>
-        <h2>{t('plans.title')}</h2>
-        <p>{t('plans.sub')}</p>
-      </div>
-
-      <div className="plans-controls">
-        <div className="billing-toggle" role="group" aria-label="Billing period">
-          <button type="button" data-on={!annual || undefined} onClick={() => setBilling('monthly')}>Monthly</button>
-          <button type="button" data-on={annual || undefined} onClick={() => setBilling('annual')}>
-            Annual <em>2 months free</em>
-          </button>
-        </div>
-        <div className="currency-toggle" role="group" aria-label="Currency">
-          {['ZAR', 'USD'].map(code => (
-            <button
-              key={code}
-              type="button"
-              data-on={currency === code || undefined}
-              aria-pressed={currency === code}
-              onClick={() => setCurrency(code)}
-            >
-              {code === 'ZAR' ? 'R' : '$'} <em>{code}</em>
-            </button>
-          ))}
-        </div>
+        <p className="eyebrow">{t('library.eyebrow')}</p>
+        <h2>{t('library.title')}</h2>
+        <p>{t('library.sub')}</p>
       </div>
       <div className="plans-row">
-        <PixelCard variant="default" shape="square" gap={6} pixelSize={2.4} speed={28} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
-          <div className="plan-card">
-            <span className="plan-tag">FREE</span>
-            <h3>Free</h3>
-            <p className="price">{priceFor('free').amount}<span>{priceFor('free').period}</span></p>
-            {priceFor('free').badge && <span className="plan-save">{priceFor('free').badge}</span>}
-            <ul><li>720p HD</li><li>Ads before &amp; during</li><li>Phone &amp; tablet</li><li>1 device</li></ul>
-            <button className={`btn ${tier === 'free' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('free', { jump: false })}>
-              {tier === 'free' ? 'Current Plan' : 'Choose Free'}
-            </button>
-          </div>
-        </PixelCard>
-
-        <PixelCard variant="blue" shape="circle" gap={7} pixelSize={2.4} speed={22} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
-          <div className="plan-card">
-            <span className="plan-tag">STANDARD</span>
-            <h3>Standard</h3>
-            <p className="price">{priceFor('standard').amount}<span>{priceFor('standard').period}</span></p>
-            {priceFor('standard').badge && <span className="plan-save">{priceFor('standard').badge}</span>}
-            <ul><li>1080p Full HD</li><li>Ad-free</li><li>Phone, tablet, TV</li><li>2 devices</li></ul>
-            <button className={`btn ${tier === 'standard' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('standard', { jump: false })}>
-              {tier === 'standard' ? 'Current Plan' : 'Choose Standard'}
-            </button>
-          </div>
-        </PixelCard>
-
-        <PixelCard variant="pink" shape="diamond" gap={6} pixelSize={2.4} speed={70} spotlight={0.7} trigger="always" opacity={0.85} fade={0.92} radius={24} style={cardStyle}>
-          <div className="plan-card">
-            <span className="plan-tag">PREMIUM</span>
-            <h3>Premium</h3>
-            <p className="price">{priceFor('premium').amount}<span>{priceFor('premium').period}</span></p>
-            {priceFor('premium').badge && <span className="plan-save">{priceFor('premium').badge}</span>}
-            <ul><li>4K Ultra HD + HDR</li><li>Ad-free</li><li>All devices</li><li>4 devices</li></ul>
-            <button className={`btn ${tier === 'premium' ? 'btn-red' : 'btn-ghost'}`} onClick={() => choosePlan('premium', { jump: false })}>
-              {tier === 'premium' ? 'Current Plan' : 'Choose Premium'}
-            </button>
-          </div>
-        </PixelCard>
+        {cards.map(card => (
+          <button
+            key={card.id}
+            type="button"
+            className="plan-card plan-card--library"
+            onClick={card.go}
+          >
+            <span className="plan-tag">{card.label.toUpperCase()}</span>
+            <h3>{card.label}</h3>
+            <p className="price">{card.value}<span>{card.value === 1 ? 'title' : 'titles'}</span></p>
+            <ul><li>{card.hint}</li></ul>
+            <span className="btn btn-ghost">Open →</span>
+          </button>
+        ))}
       </div>
-      <GiftCard onRedeem={onRedeem} credit={credit} />
-      <BillingHistory tier={tier} annual={annual} credit={credit} notify={notify} currency={currency} />
 
-      <section className="faq" aria-label="Plan questions">
-        <div className="faq__head">
-          <h3>Questions</h3>
-          <span>{tier === 'free' ? 'You are on Free' : `${PLAN_LABEL[tier]} · ${annual ? 'annual' : 'monthly'}`}</span>
-        </div>
-        <ul className="faq__list">
-          {PLAN_FAQ.map((entry, index) => {
-            const open = faq === index;
-            return (
-              <li key={entry.q} className="faq__item" data-open={open || undefined}>
-                <button
-                  type="button"
-                  className="faq__q"
-                  aria-expanded={open}
-                  onClick={() => setFaq(current => (current === index ? null : index))}
-                >
-                  <span>{entry.q}</span>
-                  <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} />
-                </button>
-                {open && <p className="faq__a">{entry.a}</p>}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {listed.length > 0 && (
+        <section className="shelves">
+          <div className="shelf">
+            <div className="shelf__head">
+              <h3>On this device</h3>
+              <span>{library.count} saved</span>
+            </div>
+            <div className="shelf__row">
+              {listed.map(item => (
+                <article key={item.id} className="shelf-card" onClick={() => openDetail(item)}>
+                  <div className="shelf-card__img">
+                    <img src={item.src} alt={item.alt} loading="lazy" />
+                    <span className="shelf-card__play" aria-hidden="true">▶</span>
+                  </div>
+                  <div className="shelf-card__body">
+                    <strong>{item.title}</strong>
+                    <em>{item.year} · {item.genre}</em>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <p className="plans-note">
-        Every plan updates <strong>SubscriptionContext</strong> — the nav badge, the player's ad gate and quality cap follow along.
+        StreamFlix is free with ads. Everything here lives on this device (My List also syncs to the
+        server watchlist) — nothing is billed, and there are no paid tiers.
       </p>
     </section>
   );
 }
 
-/* ── BILLING HISTORY ── */
-const PLAN_LABEL = { free: 'Free', standard: 'Standard', premium: 'Premium' };
-const PLAN_PRICE = { standard: { ZAR: 109, USD: 6 }, premium: { ZAR: 189, USD: 10 } };
+/* ─────────────────────────── PROFILES ─────────────────────────── */
+function ProfilesTab({ t, chooseProfile }) {
+  const { profiles, activeId, loading, error, refresh, createProfile, setPin } = useProfiles();
+  const { notify } = useNotifications();
+  const [name, setName] = useState('');
+  const [kid, setKid] = useState(false);
+  const [avatar, setAvatar] = useState('/avatars/a1.jpg');
+  const [pin, setPinField] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pinFor, setPinFor] = useState(null); // profile whose PIN is being edited
+  const [pinValue, setPinValue] = useState('');
 
-function BillingHistory({ tier, annual, credit, notify, currency = 'ZAR' }) {
-  const rows = useMemo(() => {
-    const paid = PLAN_PRICE[tier]?.[currency] || 0;
-    const symbol = currency === 'ZAR' ? 'R' : '$';
-    const amount = annual ? paid * 10 : paid;
-    const now = new Date(2026, 11, 1);
-    return [0, 1, 2].map(offset => {
-      const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-      return {
-        id: `SF-${String(2600 + offset * 7).padStart(4, '0')}`,
-        date: date.toLocaleDateString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric' }),
-        plan: `${PLAN_LABEL[tier] || 'Free'}${annual ? ' · annual' : ' · monthly'}`,
-        amount: amount ? `${symbol}${amount}` : `${symbol}0`,
-        symbol,
-      };
-    });
-  }, [tier, annual, currency]);
-
-  const download = row => {
-    const text = [
-      'STREAMFLIX — TAX INVOICE',
-      `Invoice ${row.id}`,
-      `Date: ${row.date}`,
-      `Plan: ${row.plan}`,
-      `Amount: ${row.amount}`,
-      `Credit on account: ${rows[0]?.symbol || 'R'}${credit || 0}`,
-      '',
-      'Demo receipt generated locally by the StreamFlix web app.',
-    ].join('\n');
+  const submit = async (event) => {
+    event.preventDefault();
+    const clean = name.trim();
+    if (!clean || busy) return;
+    setBusy(true);
     try {
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `streamflix-${row.id}.txt`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      notify?.(`Receipt ${row.id} downloaded`);
-    } catch (error) {
-      notify?.('Could not generate that receipt');
+      await createProfile({ name: clean, kid, avatar, pin: /^\d{4}$/.test(pin) ? pin : null });
+      notify(`Profile "${clean}" created`);
+      setName('');
+      setPinField('');
+      setKid(false);
+      setAvatar('/avatars/a1.jpg');
+    } catch (err) {
+      notify(err.message || 'Could not create that profile');
+    } finally {
+      setBusy(false);
     }
   };
 
-  return (
-    <section className="billing">
-      <div className="billing__head">
-        <h3>Billing history</h3>
-        <span>{credit ? `R${credit} credit on account` : 'No credit on account'}</span>
-      </div>
-      {!tier || tier === 'free' ? (
-        <p className="billing__empty">
-          You&rsquo;re on Free — nothing has been charged. Pick Standard or Premium above and invoices will land here, one per cycle, each with a downloadable receipt.
-        </p>
-      ) : (
-      <ul className="billing__list">
-        {rows.map(row => (
-          <li key={row.id} className="billing__row">
-            <span className="billing__date">{row.date}</span>
-            <span className="billing__plan">{row.plan}</span>
-            <span className="billing__amount">{row.amount}</span>
-            <button type="button" className="billing__get" onClick={() => download(row)} aria-label={`Download receipt ${row.id}`}>
-              <Icon name="download" size={13} /> Receipt
-            </button>
-          </li>
-        ))}
-      </ul>
-      )}
-    </section>
-  );
-}
-
-/* ── GIFT CARD ── */
-const GIFT_PATTERN = /^SF-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/i;
-
-function GiftCard({ onRedeem, credit }) {
-  const [code, setCode] = useState('');
-  const [state, setState] = useState('idle');
-  const [message, setMessage] = useState('');
-
-  const submit = (event) => {
+  const savePin = async (event) => {
     event.preventDefault();
-    const clean = code.trim();
-    if (!GIFT_PATTERN.test(clean)) {
-      setState('error');
-      setMessage('That code doesn’t look right — try SF-XXXX-XXXX.');
+    if (!pinFor || busy) return;
+    const value = pinValue.trim();
+    if (!/^\d{4}$/.test(value)) {
+      notify('The PIN must be exactly 4 digits');
       return;
     }
-    const months = 3;
-    setState('done');
-    setMessage(`R${months * 189} credit added · ${months} months of Premium unlocked`);
-    onRedeem?.(months);
-    setCode('');
+    setBusy(true);
+    try {
+      await setPin(pinFor.id, value);
+      notify(`PIN ${pinFor.has_pin ? 'changed' : 'set'} for ${pinFor.name}`);
+      setPinFor(null);
+      setPinValue('');
+    } catch (err) {
+      notify(err.message || 'Could not save that PIN');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearPin = async (profile) => {
+    setBusy(true);
+    try {
+      await setPin(profile.id, null);
+      notify(`PIN removed for ${profile.name}`);
+    } catch (err) {
+      notify(err.message || 'Could not remove that PIN');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <form className="gift" onSubmit={submit}>
-      <div className="gift__text">
-        <p className="eyebrow"><Icon name="gift" size={13} /> Gift cards</p>
-        <h3>Redeem a code</h3>
-        <p>Any code in the shape <code>SF-XXXX-XXXX</code> tops up this profile for three months.</p>
-        {credit > 0 && <span className="gift__credit">Credit on account: R{credit}</span>}
-      </div>
-      <div className="gift__form">
-        <input
-          value={code}
-          onChange={(event) => {
-            setCode(event.target.value.toUpperCase());
-            if (state !== 'idle') {
-              setState('idle');
-              setMessage('');
-            }
-          }}
-          placeholder="SF-7QK2-M4TZ"
-          aria-label="Gift card code"
-          spellCheck="false"
-          maxLength={12}
-        />
-        <button type="submit" className="btn btn-red btn-sm">Redeem</button>
-      </div>
-      {message && (
-        <p className="gift__msg" data-state={state}>{state === 'error' ? '✕' : '✓'} {message}</p>
-      )}
-    </form>
-  );
-}
-
-/* ─────────────────────────── PROFILES ─────────────────────────── */
-function ProfilesTab({ chooseProfile, settings, t, activeProfileHandle }) {
-  return (
     <section className="profiles">
-      {!settings.lite && (
-        <div className="profiles-bg">
-          <HoloMosaic color="#0b0b0f" metalColor="#e8ebf1" spectrum="cool" tileSize={1.4} gap={0.06} intensity={0.9} speed={0.3} opacity={0.32} />
-        </div>
-      )}
       <div className="section-head center">
         <p className="eyebrow">{t('profiles.eyebrow')}</p>
         <h2>{t('profiles.title')}</h2>
         <p>{t('profiles.sub')}</p>
       </div>
+
+      {error && (
+        <div className="profile-error" role="alert">
+          <span>{error.message || 'Profiles could not be loaded.'}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={refresh}>Retry</button>
+        </div>
+      )}
+
+      {loading && !profiles && <div className="profile-error" role="status">Loading profiles…</div>}
+
       <div className="profiles-row">
-        {PROFILES.map(p => (
-          <div key={p.handle} className="profile-slot" data-active={activeProfileHandle === p.handle || undefined}>
+        {(profiles || []).map(p => (
+          <div key={p.id} className="profile-slot" data-active={activeId === p.id || undefined}>
             <ProfileCard
               name={p.name}
-              title={p.title}
-              handle={p.handle}
-              status={p.pin ? 'PIN protected' : p.kids ? 'Kids profile' : p.status}
-              statusColor={p.pin ? '#eab308' : p.kids ? '#22c55e' : p.statusColor}
-              contactText={activeProfileHandle === p.handle ? 'Watching' : 'Watch'}
-              avatarUrl={p.avatarUrl}
-              miniAvatarUrl={p.miniAvatarUrl}
+              title={p.kid ? 'Kids profile' : 'Profile on this device'}
+              handle={p.id}
+              status={p.has_pin ? 'PIN protected' : p.kid ? 'Kids profile' : 'Open profile'}
+              statusColor={p.has_pin ? '#eab308' : p.kid ? '#22c55e' : '#8b8b96'}
+              contactText={activeId === p.id ? 'Watching' : 'Watch'}
+              avatarUrl={p.avatar}
+              miniAvatarUrl={p.avatar}
               theme="dark"
               radius={16}
               holo={0.8}
               glare={0.5}
-              onContactClick={() => chooseProfile(p)}
+              onContactClick={() => chooseProfile?.({ id: p.id, name: p.name, kid: p.kid, hasPin: p.has_pin })}
             />
             <div className="profile-slot__meta">
-              {p.kids && <span className="pill pill--kids">KIDS</span>}
-              {p.pin && <span className="pill">🔒 PIN</span>}
-              {activeProfileHandle === p.handle && <span className="pill pill--on">ACTIVE</span>}
+              {p.kid && <span className="pill pill--kids">KIDS</span>}
+              {p.has_pin && <span className="pill">🔒 PIN</span>}
+              {activeId === p.id && <span className="pill pill--on">ACTIVE</span>}
+            </div>
+            <div className="profile-slot__pin">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => { setPinFor(p); setPinValue(''); }}
+              >
+                {p.has_pin ? 'Change PIN' : 'Set PIN'}
+              </button>
+              {p.has_pin && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => clearPin(p)} disabled={busy}>
+                  Remove PIN
+                </button>
+              )}
             </div>
           </div>
         ))}
       </div>
+
+      {pinFor && (
+        <form className="pin-edit" onSubmit={savePin}>
+          <div className="pin-edit__text">
+            <h3>{pinFor.has_pin ? 'Change the PIN' : 'Set a PIN'} · {pinFor.name}</h3>
+            <p>4 digits. It is hashed on the server and asked for when switching to this profile.</p>
+          </div>
+          <div className="pin-edit__form">
+            <input
+              value={pinValue}
+              onChange={(event) => setPinValue(event.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="••••"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={4}
+              aria-label={`PIN for ${pinFor.name}`}
+            />
+            <button type="submit" className="btn btn-red btn-sm" disabled={busy || pinValue.length !== 4}>Save</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPinFor(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
+      <form className="profile-new" onSubmit={submit}>
+        <div className="profile-new__text">
+          <p className="eyebrow"><Icon name="plus" size={13} /> New profile</p>
+          <h3>Add a profile</h3>
+          <p>Profiles are stored server-side, scoped to this device — PINs are optional and never have a default.</p>
+        </div>
+        <div className="profile-new__form">
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value.slice(0, 24))}
+            placeholder="Name (up to 24 characters)"
+            aria-label="New profile name"
+            maxLength={24}
+          />
+          <div className="profile-new__avatars" role="radiogroup" aria-label="Avatar">
+            {['/avatars/a1.jpg', '/avatars/a2.jpg', '/avatars/a3.jpg'].map(src => (
+              <button
+                key={src}
+                type="button"
+                role="radio"
+                aria-checked={avatar === src}
+                data-on={avatar === src || undefined}
+                onClick={() => setAvatar(src)}
+              >
+                <img src={src} alt="" />
+              </button>
+            ))}
+          </div>
+          <label className="profile-new__kid">
+            <input type="checkbox" checked={kid} onChange={event => setKid(event.target.checked)} />
+            Kids profile (locks the catalogue to 13+)
+          </label>
+          <input
+            className="profile-new__pin"
+            value={pin}
+            onChange={(event) => setPinField(event.target.value.replace(/\D/g, '').slice(0, 4))}
+            placeholder="Optional 4-digit PIN"
+            inputMode="numeric"
+            maxLength={4}
+            aria-label="Optional PIN for the new profile"
+          />
+          <button type="submit" className="btn btn-red btn-sm" disabled={busy || !name.trim()}>Create</button>
+        </div>
+      </form>
     </section>
   );
 }
 
 /* ───────────────────────────── LIVE ───────────────────────────── */
 function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
+  const { guide, loading, error } = useEpg();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const channels = guide?.channels || [];
+  const onAir = channels.map(ch => liveSlot(ch, now)).filter(Boolean);
+  const liveItem = onAir.length ? onAir[0].item : null;
+  const airingTitles = new Set(onAir.map(slot => slot.titleId)).size;
+
   return (
     <section className="live-tab">
       <div className="live-tab__bg">
@@ -1771,10 +1758,22 @@ function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
         <div className="live-tab__card">
           <p className="eyebrow">{t('live.eyebrow')}</p>
           <h2>{t('live.title')}</h2>
-          <p>{t('live.sub')}</p>
+          <p>{loading ? 'Loading today’s schedule…' : error ? 'The schedule could not be loaded.' : t('live.sub')}</p>
           <div className="hero-cta">
-            <button className="btn btn-red" onClick={() => openTitle(CATALOG[2])}><Icon name="play" size={14} /> Watch Live Now</button>
-            <button className="btn btn-ghost" onClick={() => openDetail(CATALOG[8])}>Channel guide</button>
+            <button
+              className="btn btn-red"
+              disabled={!liveItem}
+              onClick={() => liveItem && openTitle(liveItem)}
+            >
+              <Icon name="play" size={14} /> Watch Live Now
+            </button>
+            <button
+              className="btn btn-ghost"
+              disabled={!liveItem}
+              onClick={() => liveItem && openDetail(liveItem)}
+            >
+              What’s on now
+            </button>
           </div>
         </div>
 
@@ -1784,16 +1783,16 @@ function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
             on air
           </div>
           <div className="live-stat">
-            <Counter value={12840} fontSize={isMobile ? 19 : 26} fontWeight={800} />
-            <span className="live-stat__label">viewers</span>
-          </div>
-          <div className="live-stat">
-            <Counter value={99.9} decimals={1} fontSize={isMobile ? 19 : 26} fontWeight={800} suffix="%" />
-            <span className="live-stat__label">uptime</span>
-          </div>
-          <div className="live-stat">
-            <Counter value={6} fontSize={isMobile ? 19 : 26} fontWeight={800} />
+            <Counter value={channels.length} fontSize={isMobile ? 19 : 26} fontWeight={800} />
             <span className="live-stat__label">channels</span>
+          </div>
+          <div className="live-stat">
+            <Counter value={onAir.length} fontSize={isMobile ? 19 : 26} fontWeight={800} />
+            <span className="live-stat__label">live right now</span>
+          </div>
+          <div className="live-stat">
+            <Counter value={airingTitles} fontSize={isMobile ? 19 : 26} fontWeight={800} />
+            <span className="live-stat__label">titles airing</span>
           </div>
         </div>
 
@@ -1806,15 +1805,17 @@ function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
 export default function App() {
   return (
     <SettingsProvider>
-      <LibraryProvider>
-        <NotificationsProvider>
-          <SubscriptionProvider>
-            <PartyProvider>
-              <Shell />
-            </PartyProvider>
-          </SubscriptionProvider>
-        </NotificationsProvider>
-      </LibraryProvider>
+      <CatalogProvider>
+        <LibraryProvider>
+          <NotificationsProvider>
+            <ProfilesProvider>
+              <PartyProvider>
+                <Shell />
+              </PartyProvider>
+            </ProfilesProvider>
+          </NotificationsProvider>
+        </LibraryProvider>
+      </CatalogProvider>
     </SettingsProvider>
   );
 }

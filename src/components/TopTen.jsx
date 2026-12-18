@@ -2,13 +2,12 @@ import React from 'react';
 import './TopTen.css';
 
 /**
- * "Top 10 in South Africa today".
- * The ranking is deterministic — match score first, then the newer title —
- * so the same board renders for everyone and for every screenshot.
+ * "Top 10" board — deterministic ranking over the live catalogue rows.
+ * Ranked by rating when one exists, then by release year.
  */
 export function rankTopTen(catalog, limit = 10) {
   const score = item => {
-    const match = Number.parseInt(String(item.rating || '').replace(/\D/g, ''), 10) || 0;
+    const match = Number.parseFloat(String(item.rating || '')) || 0;
     return match * 10 + (item.year ? item.year - 2000 : 0);
   };
   return [...catalog].sort((a, b) => score(b) - score(a)).slice(0, limit);
@@ -19,8 +18,8 @@ export default function TopTen({ items, onOpen }) {
   return (
     <section className="top10">
       <div className="top10__head">
-        <h2>Top 10 in South Africa today</h2>
-        <span>Updated this morning</span>
+        <h2>Top 10 on StreamFlix</h2>
+        <span>Ranked from the live catalogue</span>
       </div>
       <ol className="top10__row">
         {items.map((item, index) => (
@@ -33,7 +32,7 @@ export default function TopTen({ items, onOpen }) {
               <span className="top10__body">
                 <strong>{item.title}</strong>
                 <em>{item.year} · {item.genre}</em>
-                <span className="top10__match">{item.rating}</span>
+                {item.rating && <span className="top10__match">{item.rating}</span>}
               </span>
             </button>
           </li>

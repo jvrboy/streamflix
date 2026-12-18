@@ -3,9 +3,15 @@ import './PinPad.css';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
 
-export default function PinPad({ open, profile, onClose, onSuccess }) {
+/**
+ * 4-digit PIN gate. Verification goes to the backend
+ * (POST /api/v1/profiles/:id/verify — hashed server-side, rate limited),
+ * so there is no PIN to hint at and no default.
+ */
+export default function PinPad({ open, profile, onClose, onVerify, onSuccess }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
   const [shake, setShake] = useState(false);
   const liveRef = useRef(null);
 
@@ -13,12 +19,14 @@ export default function PinPad({ open, profile, onClose, onSuccess }) {
     if (!open) return undefined;
     setValue('');
     setError('');
+    setChecking(false);
     const onKey = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
         return;
       }
+      if (checking) return;
       if (/^[0-9]$/.test(event.key)) {
         event.preventDefault();
         push(event.key);
@@ -31,7 +39,7 @@ export default function PinPad({ open, profile, onClose, onSuccess }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, onClose]);
+  }, [open, onClose, checking]);
 
   const push = (digit) => {
     setError('');
@@ -43,16 +51,29 @@ export default function PinPad({ open, profile, onClose, onSuccess }) {
     });
   };
 
-  const submit = (code) => {
-    if (code === profile?.pin) {
-      onSuccess();
-      return;
-    }
-    setError('Wrong PIN — try again');
+  const fail = (message) => {
+    setError(message);
     setShake(true);
     window.setTimeout(() => setShake(false), 420);
     setValue('');
     liveRef.current?.focus();
+  };
+
+  const submit = async (code) => {
+    if (!onVerify) {
+      onSuccess?.();
+      return;
+    }
+    setChecking(true);
+    try {
+      await onVerify(code);
+      setChecking(false);
+      onSuccess?.();
+    } catch (err) {
+      setChecking(false);
+      // the server says why (wrong PIN / rate limited / offline)
+      fail(err && err.message ? err.message : 'Wrong PIN — try again');
+    }
   };
 
   if (!open) return null;
@@ -89,6 +110,7 @@ export default function PinPad({ open, profile, onClose, onSuccess }) {
               type="button"
               className="pin__key"
               data-kind={key.length > 1 ? 'soft' : 'digit'}
+              disabled={checking}
               onClick={() => {
                 if (key === 'back') setValue(current => current.slice(0, -1));
                 else if (key === 'clear') setValue('');
@@ -101,7 +123,7 @@ export default function PinPad({ open, profile, onClose, onSuccess }) {
           ))}
         </div>
 
-        <p className="pin__demo">Demo PIN <kbd>{profile?.pin || '1234'}</kbd></p>
+        <p className="pin__hint">{checking ? 'Checking…' : 'PINs are set per profile and verified by the server.'}</p>
       </div>
     </div>
   );

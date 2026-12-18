@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
-import { COMING_SOON, countdown } from '../data/comingSoon';
+import { countdown } from '../data/comingSoon';
 import './ComingSoon.css';
 
 const KEY = 'streamflix.reminders.v1';
@@ -17,11 +17,11 @@ function load() {
 }
 
 /**
- * "Coming soon" slate with reminders.
- * Reminders persist locally, sync between tabs of the same browser and are
- * pushed into the activity feed so the bell badge reacts.
+ * "Coming soon" slate with reminders — the slate itself comes from
+ * /api/v1/catalog (coming_soon rows). Reminders persist locally, sync between
+ * tabs of the same browser and are pushed into the activity feed.
  */
-export default function ComingSoon({ catalog, onOpen, onRemind }) {
+export default function ComingSoon({ catalog = [], entries = [], onOpen, onRemind }) {
   const [reminded, setReminded] = useState(load);
   const [now, setNow] = useState(() => Date.now());
 
@@ -49,11 +49,15 @@ export default function ComingSoon({ catalog, onOpen, onRemind }) {
 
   const rows = useMemo(
     () =>
-      COMING_SOON.map(entry => {
-        const item = catalog.find(entryItem => entryItem.id === entry.id) || {};
-        return { ...entry, poster: item.src || '/posters/p1.jpg', meta: `${item.year || ''} ${entry.genre}`.trim() };
+      entries.map(entry => {
+        const item = catalog.find(entryItem => entryItem.id === entry.titleId) || {};
+        return {
+          ...entry,
+          poster: entry.art || item.src,
+          meta: `${item.year || ''} ${item.genre || ''}`.trim(),
+        };
       }),
-    [catalog]
+    [catalog, entries]
   );
 
   const toggle = row => {
@@ -83,7 +87,7 @@ export default function ComingSoon({ catalog, onOpen, onRemind }) {
               <button
                 type="button"
                 className="coming-card__art"
-                onClick={() => onOpen?.(catalog.find(entry => entry.id === row.id))}
+                onClick={() => onOpen?.(catalog.find(entry => entry.id === row.titleId))}
                 aria-label={`Open ${row.title}`}
               >
                 <img src={row.poster} alt="" loading="lazy" />

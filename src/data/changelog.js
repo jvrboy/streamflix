@@ -1,6 +1,21 @@
-export const APP_VERSION = '2.16.0';
+export const APP_VERSION = '3.0.0';
 
 export const CHANGELOG = [
+  {
+    version: '3.0.0',
+    date: '17 Dec 2026',
+    title: 'A real backend: catalogue, streaming, profiles and the guide',
+    items: [
+      { icon: '◈', text: 'The catalogue, coming-soon slate and episodes now load from the StreamFlix API (Supabase Postgres) instead of a hardcoded file — with loading and error states, and a retry banner if the service is unreachable.' },
+      { icon: '▶', text: 'Playback streams from Cloudflare R2 via short-lived presigned URLs minted by /api/v1/stream/<key> — the player fetches a fresh link before every play, for the ad clip too.' },
+      { icon: '◉', text: 'The live TV guide is a real schedule stored server-side: six channels of deterministic slots over the real titles, 14 days at a time, backfilled by the API when a day is missing.' },
+      { icon: '🔒', text: 'Profiles are real and per-device: create them, set a 4-digit PIN (bcrypt-hashed server-side — no defaults, no hints), and verify with the PIN pad. Verification is rate limited.' },
+      { icon: '♥', text: 'My List syncs to a server-side watchlist for this device; when the sync fails you see it, and offline changes merge back in.' },
+      { icon: '▤', text: 'Plans and billing are gone. The tab is now an honest Library — My List, the queue, downloads and collections. Gift cards, fake receipts and the fake upgrade flow are removed.' },
+      { icon: '∑', text: 'The home stats strip and the live-viewer counters show real numbers only: titles, episodes, coming soon, channels and what is airing right now. Unrated titles render no rating at all.' },
+      { icon: '⇄', text: 'Watch parties are labelled what they are: a same-device feature that syncs tabs of this browser. Downloads are labelled as site sample media.' },
+    ],
+  },
   {
     version: '2.16.0',
     date: '16 Dec 2026',

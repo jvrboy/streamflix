@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api, getDeviceId } from '../lib/api';
 
 const STORAGE_KEY = 'streamflix.library.v1';
 const CHANNEL = 'streamflix-library';
@@ -32,6 +33,39 @@ export function LibraryProvider({ children }) {
   const channelRef = useRef(null);
   const remoteRef = useRef(false);
 
+  // My List syncs to the server watchlist (device-scoped). On load we merge the
+  // server's rows into the local list (offline additions survive); every toggle
+  // then pushes to /api/v1/watchlist. Failures surface as syncError — never a
+  // silent fake "saved".
+  const [syncError, setSyncError] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    api
+      .watchlist(getDeviceId())
+      .then((data) => {
+        if (!alive) return;
+        setSyncError(null);
+        const ids = (data.items || []).map((item) => item.title_id);
+        setState((current) => {
+          const merged = [...new Set([...current.list, ...ids])];
+          return merged.length === current.list.length ? current : { ...current, list: merged };
+        });
+      })
+      .catch(() => {
+        if (alive) setSyncError('watchlist');
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const pushWatchlist = useCallback((id, present) => {
+    const device = getDeviceId();
+    const call = present ? api.addWatchlist(device, id) : api.removeWatchlist(device, id);
+    call.then(() => setSyncError(null)).catch(() => setSyncError('watchlist'));
+  }, []);
+
+
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -61,16 +95,21 @@ export function LibraryProvider({ children }) {
     };
   }, []);
 
-  const toggle = useCallback((id) => {
-    setState(current => {
-      const listed = current.list.includes(id);
-      return {
-        ...current,
-        list: listed ? current.list.filter(x => x !== id) : [...current.list, id],
-        updated: { ...current.updated, [id]: Date.now() },
-      };
-    });
-  }, []);
+  const toggle = useCallback(
+    (id) => {
+      const listed = state.list.includes(id);
+      setState((current) => {
+        const has = current.list.includes(id);
+        return {
+          ...current,
+          list: has ? current.list.filter((x) => x !== id) : [...current.list, id],
+          updated: { ...current.updated, [id]: Date.now() },
+        };
+      });
+      pushWatchlist(id, !listed);
+    },
+    [state.list, pushWatchlist]
+  );
 
   const has = useCallback((id) => state.list.includes(id), [state.list]);
 
@@ -89,8 +128,9 @@ export function LibraryProvider({ children }) {
   }, []);
 
   const clearList = useCallback(() => {
-    setState(current => ({ ...current, list: [] }));
-  }, []);
+    state.list.forEach((id) => pushWatchlist(id, false));
+    setState((current) => ({ ...current, list: [] }));
+  }, [state.list, pushWatchlist]);
 
   /* ── watch queue ──────────────────────────────────────────────── */
   const queueAdd = useCallback((id) => {
@@ -276,6 +316,7 @@ export function LibraryProvider({ children }) {
       collectionCount: state.collections.length,
       queue: state.queue,
       queueCount: state.queue.length,
+      syncError,
       queueAdd,
       queueRemove,
       queueMove,
@@ -306,6 +347,7 @@ export function LibraryProvider({ children }) {
     }),
     [
       state,
+      syncError,
       toggle,
       has,
       setProgress,

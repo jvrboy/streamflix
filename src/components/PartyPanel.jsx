@@ -58,7 +58,7 @@ export default function PartyPanel({ open, onClose, notify }) {
         <header className="party__head">
           <div>
             <p className="party__kicker">Watch together</p>
-            <h2>Watch party</h2>
+            <h2>Same-device watch party</h2>
           </div>
           <button type="button" className="party__x" onClick={onClose} aria-label="Close watch party">✕</button>
         </header>
@@ -67,8 +67,9 @@ export default function PartyPanel({ open, onClose, notify }) {
           <>
             <section className="party__start">
               <p>
-                Start a room and everyone on this device follows the same playhead — press play in one tab
-                and the other tabs follow. Share the link to invite.
+                Start a room and every tab of this browser follows the same playhead — press play in
+                one tab and the others follow. It is a same-device feature: the link only works in
+                this browser, on this device.
               </p>
               <button
                 type="button"
@@ -122,6 +123,7 @@ export default function PartyPanel({ open, onClose, notify }) {
               <button type="button" className="btn btn-ghost btn-sm" onClick={copyInvite}>
                 {copied ? '✓ Copied' : 'Copy invite link'}
               </button>
+              <em className="party__scope">Opens in another tab of this browser</em>
             </section>
 
             <section className="party__members">

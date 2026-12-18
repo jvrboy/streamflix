@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '../context/LibraryContext';
+import { resolveStreamUrl } from '../lib/api';
 import './MiniPlayer.css';
 
 const fmt = (seconds) => {
@@ -17,10 +18,24 @@ export default function MiniPlayer({ item, onExpand, onClose }) {
   const [duration, setDuration] = useState(0);
   const lastSave = useRef(0);
 
+  // the mini player streams the same presigned R2 source as the full player
+  const [sourceUrl, setSourceUrl] = useState(null);
+  const [sourceError, setSourceError] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setSourceUrl(null);
+    setSourceError(null);
+    if (!item?.videoKey) return undefined;
+    resolveStreamUrl(item.videoKey)
+      .then((url) => { if (alive) setSourceUrl(url); })
+      .catch((err) => { if (alive) setSourceError(err); });
+    return () => { alive = false; };
+  }, [item?.videoKey]);
+
   useEffect(() => {
     const v = videoRef.current;
     if (v) v.play().catch(() => setPlaying(false));
-  }, [item?.id]);
+  }, [item?.id, sourceUrl]);
 
   const toggle = () => {
     const v = videoRef.current;
@@ -35,32 +50,36 @@ export default function MiniPlayer({ item, onExpand, onClose }) {
   return (
     <div className="mini" role="region" aria-label={`Mini player: ${item.title}`}>
       <div className="mini__video" onClick={onExpand}>
-        <video
-          ref={videoRef}
-          src={item.streamUrl}
-          poster={item.src}
-          muted={false}
-          playsInline
-          loop
-          autoPlay
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={(event) => {
-            const v = event.currentTarget;
-            setDuration(v.duration || 0);
-            const saved = progress[item.id] || 0;
-            if (saved > 0.02 && saved < 0.95 && v.duration) v.currentTime = saved * v.duration;
-          }}
-          onTimeUpdate={(event) => {
-            const v = event.currentTarget;
-            setTime(v.currentTime);
-            const now = Date.now();
-            if (now - lastSave.current > 2500 && v.duration) {
-              lastSave.current = now;
-              setProgress(item.id, v.currentTime / v.duration);
-            }
-          }}
-        />
+        {sourceUrl ? (
+          <video
+            ref={videoRef}
+            src={sourceUrl}
+            poster={item.src}
+            muted={false}
+            playsInline
+            loop
+            autoPlay
+            onPlay={() => setPlaying(true)}
+            onPause={() => setPlaying(false)}
+            onLoadedMetadata={(event) => {
+              const v = event.currentTarget;
+              setDuration(v.duration || 0);
+              const saved = progress[item.id] || 0;
+              if (saved > 0.02 && saved < 0.95 && v.duration) v.currentTime = saved * v.duration;
+            }}
+            onTimeUpdate={(event) => {
+              const v = event.currentTarget;
+              setTime(v.currentTime);
+              const now = Date.now();
+              if (now - lastSave.current > 2500 && v.duration) {
+                lastSave.current = now;
+                setProgress(item.id, v.currentTime / v.duration);
+              }
+            }}
+          />
+        ) : (
+          <div className="mini__loading" role="status">{sourceError ? 'Playback unavailable' : 'Preparing stream…'}</div>
+        )}
         <span className="mini__expand" aria-hidden="true">⤢</span>
       </div>
 

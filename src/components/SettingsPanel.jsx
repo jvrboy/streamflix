@@ -366,7 +366,7 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
                 ))}
               </div>
             </Row>
-            <Row title="Audio track" hint="Dub language for the demo streams.">
+            <Row title="Audio track" hint="Dub language preference (the sample media has one track).">
               <Segmented
                 label="Audio track"
                 value={s.audioLang}
@@ -381,7 +381,7 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
             <Row title="Audio description" hint="Narrates action between dialogue.">
               <Switch label="Audio description" checked={s.audioDescription} onChange={v => s.set('audioDescription', v)} />
             </Row>
-            <Row title="Subtitles" hint="English (SDH) demo track.">
+            <Row title="Subtitles" hint="English (SDH) sample track.">
               <Switch label="Subtitles" checked={s.subtitles} onChange={v => s.set('subtitles', v)} />
             </Row>
             <Row title="Sleep timer" hint="Pauses playback after the set time.">

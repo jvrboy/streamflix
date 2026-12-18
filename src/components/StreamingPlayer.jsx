@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSubscription } from '../context/SubscriptionContext';
 import { useSettings } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
 import { useParty } from '../context/PartyContext';
-import { AD_VIDEO } from '../data/catalog';
+import { resolveStreamUrl, clearStreamCache } from '../lib/api';
 import Icon from './Icon';
 import './StreamingPlayer.css';
 
@@ -23,7 +22,6 @@ const fmt = (seconds) => {
   return `${m}:${String(s).padStart(2, '0')}`;
 };
 
-const RANK = { '720p': 1, '1080p': 2, '4K': 3 };
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const CHAPTERS = [0, 0.32, 0.66, 1];
 
@@ -42,9 +40,8 @@ const SHORTCUTS = [
   ['Esc', 'Exit fullscreen · close panel'],
 ];
 
-export default function StreamingPlayer({ itemId, title, streamUrl, poster, onClose, onMinimize, onUpgrade, onNext, trailer = false, onTrailerEnd }) {
-  const { showAds: planAds, tier, maxQuality } = useSubscription();
-  const showAds = planAds && !trailer; // a trailer never carries an ad
+export default function StreamingPlayer({ itemId, title, videoKey, poster, onClose, onMinimize, onNext, trailer = false, onTrailerEnd }) {
+  const showAds = !trailer; // StreamFlix is free with ads; a trailer never carries one
   const settings = useSettings();
   const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
   const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
@@ -88,13 +85,37 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
   const [hud, setHud] = useState(null);
 
   const savedRatio = itemId ? progress[itemId] || 0 : 0;
-  const activeSource = playingAd ? AD_VIDEO : streamUrl;
 
-  const effectiveQuality = useMemo(() => {
-    const planCap = maxQuality;
-    const wanted = quality === 'auto' ? planCap : quality;
-    return RANK[wanted] > RANK[planCap] ? planCap : wanted;
-  }, [quality, maxQuality]);
+  // The real stream lives in R2 behind presigned URLs — ask the backend for a
+  // fresh link before play (memoised briefly by the api module).
+  const activeKey = playingAd ? 'ad' : videoKey;
+  const [sourceUrl, setSourceUrl] = useState(null);
+  const [sourceError, setSourceError] = useState(null);
+  const [sourceAttempt, setSourceAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setSourceUrl(null);
+    setSourceError(null);
+    resolveStreamUrl(activeKey)
+      .then((url) => {
+        if (alive) setSourceUrl(url);
+      })
+      .catch((err) => {
+        if (alive) setSourceError(err);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeKey, sourceAttempt]);
+
+  const activeSource = sourceUrl || '';
+
+  const retrySource = () => {
+    clearStreamCache(activeKey);
+    setSourceAttempt((n) => n + 1);
+  };
+
+  const effectiveQuality = useMemo(() => (quality === 'auto' ? 'Auto' : quality), [quality]);
 
   const flash = useCallback((message) => {
     setToast(message);
@@ -135,7 +156,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
     setError(false);
     setNextIn(0);
     setTime(0);
-  }, [streamUrl, showAds]);
+  }, [videoKey, showAds]);
 
   // ── ad skip countdown ────────────────────────────────────────────
   useEffect(() => {
@@ -523,8 +544,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         <div>
           <strong>{title}{trailer && <span className="pl-trailer-chip">Trailer</span>}</strong>
           <span className="player-meta">
-            {tier.toUpperCase()} · {effectiveQuality}
-            {showAds ? ' · Ads on' : ' · Ad-free'}
+            FREE · {effectiveQuality}{showAds ? ' · Ads on' : ''}
             {speed !== 1 ? ` · ${speed}×` : ''}
             {audioLang !== 'en' ? ` · ${audioLang.toUpperCase()} dub` : ''}
             {download?.state === 'ready' ? ' · Offline copy' : ''}
@@ -578,43 +598,55 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         onPointerCancel={() => { gesture.current = null; }}
         onMouseLeave={() => { if (playing) setIdle(true); }}
       >
-        <video
-          ref={videoRef}
-          key={activeSource}
-          src={activeSource}
-          poster={poster}
-          autoPlay
-          playsInline
-          disableRemotePlayback
-          className="player-video pl-video"
-          onPlay={() => {
-            setPlaying(true);
-            setBuffering(false);
-            broadcast({ playing: true, time: videoRef.current?.currentTime || 0 });
-          }}
-          onPause={() => {
-            setPlaying(false);
-            broadcast({ playing: false, time: videoRef.current?.currentTime || 0 });
-          }}
-          onSeeked={() => broadcast({ playing: !videoRef.current?.paused, time: videoRef.current?.currentTime || 0 })}
-          onWaiting={() => setBuffering(true)}
-          onPlaying={() => setBuffering(false)}
-          onCanPlay={() => setBuffering(false)}
-          onLoadedMetadata={handleLoadedMetadata}
-          onTimeUpdate={handleTimeUpdate}
-          onProgress={handleTimeUpdate}
-          onEnded={handleEnded}
-          onError={() => setError(true)}
-          onClick={togglePlay}
-          onDoubleClick={toggleFullscreen}
-          onVolumeChange={(event) => {
-            const v = event.currentTarget;
-            if (v.muted !== muted) settings.set('muted', v.muted);
-          }}
-        />
+        {sourceUrl ? (
+          <video
+            ref={videoRef}
+            key={activeSource}
+            src={activeSource}
+            poster={poster}
+            autoPlay
+            playsInline
+            disableRemotePlayback
+            className="player-video pl-video"
+            onPlay={() => {
+              setPlaying(true);
+              setBuffering(false);
+              broadcast({ playing: true, time: videoRef.current?.currentTime || 0 });
+            }}
+            onPause={() => {
+              setPlaying(false);
+              broadcast({ playing: false, time: videoRef.current?.currentTime || 0 });
+            }}
+            onSeeked={() => broadcast({ playing: !videoRef.current?.paused, time: videoRef.current?.currentTime || 0 })}
+            onWaiting={() => setBuffering(true)}
+            onPlaying={() => setBuffering(false)}
+            onCanPlay={() => setBuffering(false)}
+            onLoadedMetadata={handleLoadedMetadata}
+            onTimeUpdate={handleTimeUpdate}
+            onProgress={handleTimeUpdate}
+            onEnded={handleEnded}
+            onError={() => setError(true)}
+            onClick={togglePlay}
+            onDoubleClick={toggleFullscreen}
+            onVolumeChange={(event) => {
+              const v = event.currentTarget;
+              if (v.muted !== muted) settings.set('muted', v.muted);
+            }}
+          />
+        ) : !sourceError ? (
+          <div className="pl-spinner" role="status" aria-label="Preparing the stream">
+            <i /><i /><i />
+          </div>
+        ) : (
+          <div className="pl-error" role="alert">
+            <strong>Playback unavailable</strong>
+            <span>{sourceError.message || 'Could not get a playback link from the server.'}</span>
+            <button className="btn btn-red btn-sm" onClick={retrySource}>Retry</button>
+          </div>
+        )}
 
         {/* centre tap ripple feedback + play state */}
-        {!playing && !ended && !playingAd && !error && (
+        {sourceUrl && !playing && !ended && !playingAd && !error && (
           <button type="button" className="pl-bigplay" onClick={togglePlay} aria-label="Play">
             <Icon name="play" size={22} />
           </button>
@@ -698,15 +730,14 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         {playingAd && (
           <div className="ad-overlay">
             <span className="ad-badge">
-              AD · Free Tier · {midRollDone ? 'Mid-roll' : 'Pre-roll'}
+              AD · {midRollDone ? 'Mid-roll' : 'Pre-roll'}
             </span>
             <div className="ad-actions">
-              <button className="btn btn-red" onClick={onUpgrade}>Go Ad-Free →</button>
               <button className="btn btn-ghost" disabled={skipIn > 0} onClick={() => setPlayingAd(false)}>
                 {skipIn > 0 ? `Skip in ${skipIn}s` : 'Skip Ad ▶'}
               </button>
             </div>
-            <p className="ad-note">Free plan shows ads before &amp; during playback. Upgrade to remove ads and unlock 4K.</p>
+            <p className="ad-note">StreamFlix is free with ads — this one is skippable.</p>
           </div>
         )}
 
@@ -904,7 +935,7 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
 
       <div className="pp-bar">
         <div className="pp-chips">
-          <span className="pp-chip" title="Quality cap from settings ∩ plan">{effectiveQuality}</span>
+          <span className="pp-chip" title="Quality preference — the sample media plays at its source resolution">{effectiveQuality}</span>
           <span className="pp-chip">{speed}×</span>
           <span className="pp-chip" title="Audio track">
             {audioLang.toUpperCase()}{audioDescription ? ' · AD' : ''}
@@ -936,7 +967,6 @@ export default function StreamingPlayer({ itemId, title, streamUrl, poster, onCl
         </div>
         <div className="player-foot">
           <span>Space/K play · ←/→ {skipSeconds}s · ↑/↓ volume · M mute · F fullscreen · C captions · ? shortcuts</span>
-          {showAds && <button className="link" onClick={onUpgrade}>Upgrade to Premium</button>}
         </div>
       </div>
     </div>
