@@ -63,5 +63,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/fn?_p=$1"
+    }
   ]
 }

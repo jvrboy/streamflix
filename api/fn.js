@@ -1,4 +1,4 @@
-// api/[[...path]].js — StreamFlix single-function backend (adapted from the canonical template)
+// api/fn.js — StreamFlix single-function backend (adapted from the canonical template)
 // Stack: Vercel Serverless Function (Node 20) + Supabase Postgres (direct pg) + Cloudflare R2 (presigned media).
 // Every request to /api/* on the deployment routes here. Total functions in the deployment: 1.
 //
@@ -35,7 +35,11 @@ const STREAM_TTL = 3600;
 export default async function handler(req, res) {
   const method = (req.method || 'GET').toUpperCase();
   const url = new URL(req.url, 'https://api.local');
-  const path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+  let path = url.pathname.replace(/^\/api/, '').replace(/\/+$/, '') || '/';
+  // Platform routing: vercel.json rewrites /api/* to /api/fn?_p=$1; recover the original path.
+  if (path === '/fn' && url.searchParams.has('_p')) {
+    path = ('/' + decodeURIComponent(url.searchParams.get('_p') || '')).replace(/\/+$/, '') || '/';
+  }
   try {
     const route = ROUTES.find((r) => r.method === method && r.pattern.test(path));
     if (!route) return json(res, 404, { error: 'not_found', app: APP, path });

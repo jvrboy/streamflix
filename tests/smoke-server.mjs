@@ -15,7 +15,7 @@ process.env.R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID || 'test-access-key'
 process.env.R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY || 'test-secret-key';
 process.env.R2_BUCKET = process.env.R2_BUCKET || 'aether-files';
 
-const apiModule = await import(new URL('../api/[[...path]].js', import.meta.url));
+const apiModule = await import(new URL('../api/fn.js', import.meta.url));
 const handler = apiModule.default;
 const { __setTestQuery } = apiModule;
 

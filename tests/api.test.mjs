@@ -8,7 +8,7 @@ process.env.R2_SECRET_ACCESS_KEY = 'test-secret-key';
 process.env.R2_BUCKET = 'aether-files';
 process.env.APP_NAME = 'streamflix';
 
-const apiModule = await import(new URL('../api/[[...path]].js', import.meta.url));
+const apiModule = await import(new URL('../api/fn.js', import.meta.url));
 const handler = apiModule.default;
 const { __setTestQuery, __internals } = apiModule;
 const { VIDEO_KEYS, generateDayRows, channelMatches, fnv } = __internals;
