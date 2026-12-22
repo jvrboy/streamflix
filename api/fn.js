@@ -339,14 +339,10 @@ const ROUTES = [
       if (name.length < 2) return cJson(400, { ok: false, error: 'Please tell us your name.' });
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return cJson(400, { ok: false, error: 'Enter a valid email address.' });
       if (message.length < 10) return cJson(400, { ok: false, error: 'Please write a short message (10+ characters).' });
-      if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return cJson(503, { ok: false, error: 'Contact form is not configured yet.' });
+      if (!process.env.SUPABASE_DB_URL) return cJson(503, { ok: false, error: 'Contact form is not configured yet.' });
       try {
-        const r = await fetch(String(process.env.SUPABASE_URL).replace(/\/+$/, '') + '/rest/v1/contact_messages', {
-          method: 'POST',
-          headers: { apikey: process.env.SUPABASE_SERVICE_ROLE_KEY, Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-          body: JSON.stringify({ app: process.env.APP_NAME || 'app', name, email, subject, message }),
-        });
-        if (!r.ok) throw new Error('upstream ' + r.status);
+        await q('INSERT INTO contact_messages (app, name, email, subject, message) VALUES ($1, $2, $3, $4, $5)',
+          [process.env.APP_NAME || 'app', name, email, subject, message]);
         return cJson(200, { ok: true });
       } catch { return cJson(500, { ok: false, error: 'Could not send your message right now — please email us directly.' }); }
     },
