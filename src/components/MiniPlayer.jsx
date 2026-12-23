@@ -12,11 +12,21 @@ const fmt = (seconds) => {
 
 export default function MiniPlayer({ item, onExpand, onClose }) {
   const videoRef = useRef(null);
-  const { progress, setProgress } = useLibrary();
+  const { progress, reportProgress } = useLibrary();
   const [playing, setPlaying] = useState(true);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const lastSave = useRef(0);
+  // watch position reporting — same rules as the full player
+  const latest = useRef(null);
+  const reportRef = useRef(reportProgress);
+  reportRef.current = reportProgress;
+  useEffect(() => () => {
+    const last = latest.current;
+    if (last && last.id && last.ratio > 0.01 && last.ratio < 0.99) {
+      reportRef.current(last.id, last.ratio, last.seconds, last.duration, { force: true });
+    }
+  }, []);
 
   // the mini player streams the same presigned R2 source as the full player
   const [sourceUrl, setSourceUrl] = useState(null);
@@ -73,7 +83,9 @@ export default function MiniPlayer({ item, onExpand, onClose }) {
               const now = Date.now();
               if (now - lastSave.current > 2500 && v.duration) {
                 lastSave.current = now;
-                setProgress(item.id, v.currentTime / v.duration);
+                const ratio = v.currentTime / v.duration;
+                latest.current = { id: item.id, ratio, seconds: v.currentTime, duration: v.duration };
+                reportProgress(item.id, ratio, v.currentTime, v.duration);
               }
             }}
           />

@@ -259,3 +259,37 @@
   cursor: pointer;
 }
 .collections-btn { position: relative; }
+
+/* ── account group ───────────────────────────────────────────────── */
+.set__sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  background: rgba(52, 211, 153, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+}
+.set__name-edit { display: flex; gap: 8px; align-items: center; }
+.set__name-edit input {
+  height: 36px;
+  width: 180px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.set__name-edit input:focus { border-color: var(--accent, #e50914); }
+@media (max-width: 560px) {
+  .set__name-edit { flex-direction: column; align-items: stretch; }
+  .set__name-edit input { width: 100%; }
+}

@@ -237,3 +237,73 @@ CREATE TABLE IF NOT EXISTS sf_watchlist (
 ALTER TABLE sf_watchlist ENABLE ROW LEVEL SECURITY;
 CREATE UNIQUE INDEX IF NOT EXISTS sf_watchlist_owner_title_idx
   ON sf_watchlist (device_id, COALESCE(profile_id, '00000000-0000-0000-0000-000000000000'::uuid), title_id);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Accounts + sessions (AUTH-PATTERN). Passwords are scrypt-hashed
+-- (salt$hash hex). Sessions store sha256(token) only — the raw token lives
+-- solely in the HttpOnly sf_session cookie.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS sf_users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL UNIQUE,
+  name          text NOT NULL,
+  password_hash text NOT NULL,            -- scrypt: salt$hash hex
+  avatar        text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_login_at timestamptz
+);
+ALTER TABLE sf_users ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE IF NOT EXISTS sf_sessions (
+  token_hash text PRIMARY KEY,             -- sha256(token) hex — the raw token is never stored
+  user_id    uuid NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+ALTER TABLE sf_sessions ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS sf_sessions_user_idx ON sf_sessions (user_id);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Watch history per account: the player reports real progress, the account
+-- gets cross-device "Continue watching" and the recommendation row.
+-- One row per (user, title) — upserted as the position advances.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS sf_watch_events (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          uuid NOT NULL REFERENCES sf_users(id) ON DELETE CASCADE,
+  device_id        text NOT NULL,
+  title_id         text NOT NULL REFERENCES sf_titles(id),
+  position_ratio   real NOT NULL DEFAULT 0,
+  position_seconds real,
+  duration_seconds real,
+  completed        boolean NOT NULL DEFAULT false,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, title_id)
+);
+ALTER TABLE sf_watch_events ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS sf_watch_events_user_updated_idx ON sf_watch_events (user_id, updated_at DESC);
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Per-account settings blob (cross-device settings sync for signed-in users).
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS sf_user_settings (
+  user_id    uuid PRIMARY KEY REFERENCES sf_users(id) ON DELETE CASCADE,
+  settings   jsonb NOT NULL DEFAULT '{}',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE sf_user_settings ENABLE ROW LEVEL SECURITY;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Watchlist gains an account owner and a manual ordering:
+--   guest rows   : user_id IS NULL — device-scoped, unchanged behaviour
+--   account rows : user_id set — synced across the account's devices
+--   sort         : NULL until the user manually reorders (NULLS LAST, then
+--                  newest first); reorder sets 0..n from the client order.
+-- ─────────────────────────────────────────────────────────────────────────────
+ALTER TABLE sf_watchlist ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES sf_users(id) ON DELETE CASCADE;
+ALTER TABLE sf_watchlist ADD COLUMN IF NOT EXISTS sort int;
+CREATE UNIQUE INDEX IF NOT EXISTS sf_watchlist_user_title_idx
+  ON sf_watchlist (user_id, title_id) WHERE user_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS sf_watchlist_user_idx ON sf_watchlist (user_id);

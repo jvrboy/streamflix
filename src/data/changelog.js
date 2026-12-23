@@ -1,6 +1,21 @@
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '3.1.0';
 
 export const CHANGELOG = [
+  {
+    version: '3.1.0',
+    date: '18 Dec 2026',
+    title: 'Accounts, sync and a smarter catalogue',
+    items: [
+      { icon: '⇄', text: 'Sign in (or create an account) from the header — a two-panel auth screen with a "Continue as guest" button. Guests stay the default: browsing and playback never require an account.' },
+      { icon: '🔒', text: 'Passwords are scrypt-hashed on the server; sessions are 30-day HttpOnly cookies backed by database rows (only a hash of the token is stored). Sign-out revokes the session server-side.' },
+      { icon: '♥', text: 'Signed-in users get an account-scoped My List that syncs across devices. On sign-in, this device\'s guest list is merged into the account — nothing is lost.' },
+      { icon: '◷', text: 'Continue watching is real: the player reports your position to the account and Home shows the row across devices. The player now asks "Resume from 42%?" with a Start-over option.' },
+      { icon: '✦', text: 'A "Because you watched …" shelf on Home, computed from your actual viewing history (genre overlap) — server-side when signed in, on-device for guests. No history, no shelf.' },
+      { icon: '▦', text: 'Browse runs real SQL: genre, Movies/Series and search are filtered and sorted by the backend; the grid keeps the runtime slices and adds a live filtering state with an honest retry.' },
+      { icon: '⇅', text: 'My List is manageable: reorder (↑/↓, persisted server-side), play straight from the row, remove with one tap — on Home and in the Library.' },
+      { icon: '⚙', text: 'Settings sync for signed-in users — theme, playback and everything else follow the account, with the account name editable in Settings → Account.' },
+    ],
+  },
   {
     version: '3.0.0',
     date: '17 Dec 2026',

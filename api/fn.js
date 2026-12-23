@@ -13,6 +13,11 @@
 //
 // Dependencies: pg, bcryptjs (pure-JS bcrypt — no native build step on Vercel).
 // SQL schema for this app's tables lives in repo: sql/001_schema.sql (idempotent, sf_ prefix).
+//
+// Auth (AUTH-PATTERN): accounts in sf_users (scrypt hashes, node:crypto only),
+// DB sessions in sf_sessions (sha256 of the token), HttpOnly `sf_session`
+// cookie (30 days). Guests keep full access — an account only adds sync
+// (watchlist, watch history, settings) scoped under the user.
 
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -223,6 +228,192 @@ function titleId(ctx) {
   return id;
 }
 
+// ---------------------------------------------------------------- auth (AUTH-PATTERN)
+const SESSION_COOKIE = 'sf_session';
+const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // 30 days, seconds
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;    // rate-limit window
+const LOGIN_MAX_FAILURES = 10;
+
+/** scrypt: salt$hash hex — zero-dependency password hashing. */
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(pw), salt, 64).toString('hex');
+  return salt + '$' + hash;
+}
+function verifyPassword(pw, stored) {
+  const [salt, hash] = String(stored || '').split('$');
+  if (!salt || !hash) return false;
+  const test = crypto.scryptSync(String(pw), salt, 64);
+  const want = Buffer.from(hash, 'hex');
+  return test.length === want.length && crypto.timingSafeEqual(test, want);
+}
+
+const newSessionToken = () => crypto.randomBytes(32).toString('base64url');
+const tokenHash = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+function parseCookies(header) {
+  const out = {};
+  String(header || '')
+    .split(';')
+    .forEach((part) => {
+      const at = part.indexOf('=');
+      if (at > 0) out[part.slice(0, at).trim()] = part.slice(at + 1).trim();
+    });
+  return out;
+}
+
+/** Secure cookie unless we are plainly on a local http host (or a test mock). */
+function cookieSecure(ctx) {
+  const proto = String(ctx.req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (proto) return proto === 'https';
+  const host = String(ctx.req.headers['host'] || '').toLowerCase();
+  if (!host) return false; // no host information (unit-test mocks) — err on the usable side
+  return !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
+}
+
+function setSessionCookie(ctx, token) {
+  return {
+    'Set-Cookie': `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}${cookieSecure(ctx) ? '; Secure' : ''}`,
+  };
+}
+function clearSessionCookie(ctx) {
+  return { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${cookieSecure(ctx) ? '; Secure' : ''}` };
+}
+
+/** Resolve the signed-in user from the sf_session cookie (DB session). */
+async function currentUser(ctx) {
+  const token = parseCookies(ctx.req.headers.cookie)[SESSION_COOKIE];
+  if (!token || token.length > 128) return null;
+  const rows = await q(
+    `SELECT u.id, u.email, u.name, u.avatar, u.created_at, u.last_login_at
+     FROM sf_users u JOIN sf_sessions s ON s.user_id = u.id
+     WHERE s.token_hash = $1 AND s.expires_at > now() LIMIT 1`,
+    [tokenHash(token)]
+  );
+  return rows[0] || null;
+}
+
+const publicUser = (row) => ({
+  id: row.id,
+  email: row.email,
+  name: row.name,
+  avatar: row.avatar || null,
+  created_at: row.created_at,
+  last_login_at: row.last_login_at || null,
+});
+
+// login/register rate limiting — in-memory best-effort, keyed by a hash of the client IP
+const loginFailures = new Map();
+function clientKey(ctx) {
+  const ip = String(
+    ctx.req.headers['x-forwarded-for'] || ctx.req.headers['x-real-ip'] || (ctx.req.socket && ctx.req.socket.remoteAddress) || 'unknown'
+  )
+    .split(',')[0]
+    .trim()
+    .slice(0, 64);
+  return crypto.createHash('sha256').update(ip).digest('hex').slice(0, 16);
+}
+function loginBlocked(ctx) {
+  const entry = loginFailures.get(clientKey(ctx));
+  return !!entry && entry.count >= LOGIN_MAX_FAILURES && Date.now() < entry.until;
+}
+function noteLoginFailure(ctx) {
+  const key = clientKey(ctx);
+  const entry = loginFailures.get(key);
+  if (!entry || Date.now() > entry.until) loginFailures.set(key, { count: 1, until: Date.now() + LOGIN_WINDOW_MS });
+  else entry.count += 1;
+}
+function noteLoginSuccess(ctx) {
+  loginFailures.delete(clientKey(ctx));
+}
+
+/** Field validators (mirror of the client-side rules). */
+function authName(body) {
+  const name = String((body && body.name) || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 80) throw httpError(400, 'invalid_name', 'name must be 2-80 characters');
+  return name;
+}
+function authEmail(body) {
+  const email = String((body && body.email) || '').trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw httpError(400, 'invalid_email', 'enter a valid email address');
+  return email;
+}
+function authPassword(body) {
+  const pw = String((body && body.password) || '');
+  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) {
+    throw httpError(400, 'invalid_password', 'password must be at least 10 characters and mix letters with digits');
+  }
+  return pw;
+}
+
+/** Optional device id for the guest→account merge (invalid → skip, never fail login). */
+function softDeviceId(ctx) {
+  const raw = String((ctx.body && ctx.body.device_id) || ctx.url.searchParams.get('device_id') || ctx.req.headers['x-device-id'] || '').trim();
+  return /^[A-Za-z0-9_-]{6,64}$/.test(raw) ? raw : null;
+}
+
+/**
+ * Guest merge (AUTH-PATTERN): on first login/register, copy this device's
+ * guest watchlist rows into the account. Idempotent — ON CONFLICT DO NOTHING.
+ * Returns the number of titles merged.
+ */
+async function mergeDeviceWatchlist(userId, deviceId) {
+  if (!deviceId) return 0;
+  const rows = await x(
+    `INSERT INTO sf_watchlist (device_id, user_id, title_id)
+     SELECT w.device_id, $1, w.title_id
+     FROM sf_watchlist w
+     WHERE w.device_id = $2 AND w.user_id IS NULL AND w.profile_id IS NULL
+     ON CONFLICT DO NOTHING
+     RETURNING title_id`,
+    [userId, deviceId]
+  );
+  return rows.length;
+}
+
+async function createSession(ctx, userId) {
+  const token = newSessionToken();
+  await x(
+    'INSERT INTO sf_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
+    [tokenHash(token), userId, SESSION_MAX_AGE]
+  );
+  return token;
+}
+
+/** Catalogue query params — validated, never interpolated into SQL text. */
+function catalogFilters(ctx) {
+  const genre = String(ctx.url.searchParams.get('genre') || '').trim().slice(0, 32) || null;
+  const kindRaw = String(ctx.url.searchParams.get('kind') || '').trim().toLowerCase();
+  const kind = ['movie', 'series'].includes(kindRaw) ? kindRaw : null;
+  const q = String(ctx.url.searchParams.get('q') || '').trim().slice(0, 64) || null;
+  const sortRaw = String(ctx.url.searchParams.get('sort') || '').trim().toLowerCase();
+  const sort = ['match', 'new', 'az', 'short', 'rating'].includes(sortRaw) ? sortRaw : 'match';
+  return { genre, kind, q, sort };
+}
+
+/** Settings blob validation for /v1/me/settings (flat, primitive values). */
+function cleanSettingsBlob(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw httpError(400, 'invalid_settings', 'settings must be a JSON object');
+  }
+  const keys = Object.keys(input);
+  if (keys.length > 120) throw httpError(400, 'invalid_settings', 'too many settings keys');
+  const out = {};
+  for (const key of keys) {
+    if (typeof key !== 'string' || key.length > 64) throw httpError(400, 'invalid_settings', 'invalid settings key');
+    const value = input[key];
+    if (value === null || typeof value === 'boolean' || typeof value === 'number') {
+      out[key] = value;
+    } else if (typeof value === 'string') {
+      if (value.length > 256) throw httpError(400, 'invalid_settings', `value for "${key}" is too long`);
+      out[key] = value;
+    }
+    // objects/arrays are dropped silently — the client only stores primitives
+  }
+  if (JSON.stringify(out).length > 32768) throw httpError(400, 'invalid_settings', 'settings blob is too large');
+  return out;
+}
+
 // ---------------------------------------------------------------- live schedule (deterministic EPG)
 const SCHEDULE_DAYS = 14; // how many days of slots are kept warm
 const SLOT_DURATIONS = [30, 45, 60, 90];
@@ -358,15 +549,29 @@ const ROUTES = [
     },
   },
 
-  // Full catalogue: featured titles with real metadata, the coming-soon slate, series episodes.
+  // Full catalogue: titles with real metadata, the coming-soon slate, series episodes.
+  // Optional real-SQL filters: ?genre=&kind=movie|series&q=<search>&sort=match|new|az|short|rating
   {
     method: 'GET',
     pattern: /^\/v1\/catalog$/,
     handler: async (ctx) => {
+      const params = catalogFilters(ctx);
+      const orderBy = {
+        match: 'featured DESC, sort',
+        new: 'year DESC NULLS LAST, featured DESC, sort',
+        az: 'title, sort',
+        short: 'duration_min NULLS LAST, sort',
+        rating: 'rating DESC NULLS LAST, sort',
+      }[params.sort];
       const featured = await q(
         `SELECT id, title, synopsis, cast_list, poster, year, maturity, genre, kind, seasons,
                 duration_min, quality, rating, video_key, featured, sort
-         FROM sf_titles ORDER BY featured DESC, sort`
+         FROM sf_titles
+         WHERE ($1::text IS NULL OR genre = $1)
+           AND ($2::text IS NULL OR kind = $2)
+           AND ($3::text IS NULL OR title ILIKE '%' || $3 || '%' OR synopsis ILIKE '%' || $3 || '%' OR cast_list::text ILIKE '%' || $3 || '%')
+         ORDER BY ${orderBy}`,
+        [params.genre, params.kind, params.q]
       );
       const comingSoon = await q(
         `SELECT id, title_id, title, tag, date, synopsis, art, sort FROM sf_coming_soon ORDER BY sort`
@@ -375,7 +580,7 @@ const ROUTES = [
         `SELECT id, title_id, season, ep, name, duration_s, video_key
          FROM sf_episodes ORDER BY title_id, season, ep`
       );
-      ok(ctx, { featured, coming_soon: comingSoon, episodes }, 300);
+      ok(ctx, { featured, coming_soon: comingSoon, episodes, filters: { genre: params.genre, kind: params.kind, q: params.q, sort: params.sort } }, 300);
     },
   },
 
@@ -516,32 +721,56 @@ const ROUTES = [
   },
 
   // ── watchlist (My List) ──────────────────────────────────────────────────
+  // Signed-in users: rows scoped by user_id (cross-device sync, manual sort).
+  // Guests: the original device/profile scope, untouched.
   {
     method: 'GET',
     pattern: /^\/v1\/watchlist$/,
     handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (user) {
+        const items = await q(
+          'SELECT title_id, created_at, sort FROM sf_watchlist WHERE user_id = $1 ORDER BY sort ASC NULLS LAST, created_at DESC LIMIT 500',
+          [user.id]
+        );
+        ok(ctx, { count: items.length, scope: 'user', items });
+        return;
+      }
       const scope = watchlistScope(ctx);
       const items = scope.profile_id
         ? await q(
-            'SELECT title_id, created_at FROM sf_watchlist WHERE profile_id = $1 ORDER BY created_at DESC LIMIT 500',
+            'SELECT title_id, created_at, sort FROM sf_watchlist WHERE profile_id = $1 ORDER BY sort ASC NULLS LAST, created_at DESC LIMIT 500',
             [scope.profile_id]
           )
         : await q(
-            'SELECT title_id, created_at FROM sf_watchlist WHERE device_id = $1 AND profile_id IS NULL ORDER BY created_at DESC LIMIT 500',
+            'SELECT title_id, created_at, sort FROM sf_watchlist WHERE device_id = $1 AND profile_id IS NULL ORDER BY sort ASC NULLS LAST, created_at DESC LIMIT 500',
             [scope.device_id]
           );
-      ok(ctx, { count: items.length, items });
+      ok(ctx, { count: items.length, scope: scope.profile_id ? 'profile' : 'device', items });
     },
   },
   {
     method: 'POST',
     pattern: /^\/v1\/watchlist$/,
     handler: async (ctx) => {
+      const user = await currentUser(ctx);
       const scope = watchlistScope(ctx);
       if (!scope.device_id) throw httpError(400, 'missing_device_id', 'device_id is required for device-level watchlists');
       const title = titleId(ctx);
       const known = await q('SELECT 1 AS ok FROM sf_titles WHERE id = $1 LIMIT 1', [title]);
       if (!known.length) throw httpError(404, 'title_not_found', `no title with id ${title}`);
+      if (user) {
+        await x(
+          `INSERT INTO sf_watchlist (device_id, user_id, title_id)
+           SELECT $1, $2, $3
+           WHERE NOT EXISTS (
+             SELECT 1 FROM sf_watchlist WHERE user_id = $2 AND title_id = $3
+           )`,
+          [scope.device_id, user.id, title]
+        );
+        created(ctx, { ok: true, scope: 'user', title_id: title });
+        return;
+      }
       await x(
         `INSERT INTO sf_watchlist (device_id, profile_id, title_id)
          SELECT $1, $2, $3
@@ -551,23 +780,317 @@ const ROUTES = [
          )`,
         [scope.device_id, scope.profile_id, title]
       );
-      created(ctx, { ok: true, title_id: title });
+      created(ctx, { ok: true, scope: scope.profile_id ? 'profile' : 'device', title_id: title });
     },
   },
   {
     method: 'DELETE',
     pattern: /^\/v1\/watchlist$/,
     handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      const title = titleId(ctx);
+      if (user) {
+        const rows = await x('DELETE FROM sf_watchlist WHERE user_id = $1 AND title_id = $2 RETURNING id', [user.id, title]);
+        ok(ctx, { ok: true, scope: 'user', title_id: title, removed: rows.length > 0 });
+        return;
+      }
       const scope = watchlistScope(ctx);
       if (!scope.device_id) throw httpError(400, 'missing_device_id', 'device_id is required for device-level watchlists');
-      const title = titleId(ctx);
       const rows = scope.profile_id
         ? await x('DELETE FROM sf_watchlist WHERE profile_id = $1 AND title_id = $2 RETURNING id', [scope.profile_id, title])
         : await x('DELETE FROM sf_watchlist WHERE device_id = $1 AND profile_id IS NULL AND title_id = $2 RETURNING id', [scope.device_id, title]);
-      ok(ctx, { ok: true, title_id: title, removed: rows.length > 0 });
+      ok(ctx, { ok: true, scope: scope.profile_id ? 'profile' : 'device', title_id: title, removed: rows.length > 0 });
+    },
+  },
+  {
+    // Manual ordering: {order: [title_id, …]} — the array index becomes `sort`.
+    method: 'PATCH',
+    pattern: /^\/v1\/watchlist\/reorder$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      const raw = ctx.body && ctx.body.order;
+      if (!Array.isArray(raw) || !raw.length) throw httpError(400, 'invalid_order', 'order must be a non-empty array of title ids');
+      if (raw.length > 500) throw httpError(400, 'invalid_order', 'order is too long');
+      const cleaned = raw.map((id) => String(id));
+      if (!cleaned.every((id) => /^title-\d{1,6}$/.test(id))) {
+        throw httpError(400, 'invalid_order', 'order contained an invalid title id');
+      }
+      const order = [...new Set(cleaned)];
+      const rows = user
+        ? await x(
+            `UPDATE sf_watchlist w SET sort = o.pos - 1
+             FROM unnest($1::text[]) WITH ORDINALITY AS o(title_id, pos)
+             WHERE w.user_id = $2 AND w.title_id = o.title_id`,
+            [order, user.id]
+          )
+        : await x(
+            `UPDATE sf_watchlist w SET sort = o.pos - 1
+             FROM unnest($1::text[]) WITH ORDINALITY AS o(title_id, pos)
+             WHERE w.device_id = $2 AND w.profile_id IS NULL AND w.title_id = o.title_id`,
+            [order, requireDeviceId(ctx)]
+          );
+      ok(ctx, { ok: true, scope: user ? 'user' : 'device', count: rows.length, order });
+    },
+  },
+
+  // ── auth (AUTH-PATTERN) ─────────────────────────────────────────────────
+  {
+    method: 'POST',
+    pattern: /^\/v1\/auth\/register$/,
+    handler: async (ctx) => {
+      if (loginBlocked(ctx)) throw httpError(429, 'too_many_attempts', 'too many attempts — try again in 15 minutes');
+      const name = authName(ctx.body);
+      const email = authEmail(ctx.body);
+      const password = authPassword(ctx.body);
+      const existing = await q('SELECT id FROM sf_users WHERE email = $1 LIMIT 1', [email]);
+      if (existing.length) {
+        noteLoginFailure(ctx); // email probing counts as a failure
+        throw httpError(409, 'email_taken', 'an account with that email already exists');
+      }
+      let rows;
+      try {
+        rows = await x(
+          'INSERT INTO sf_users (email, name, password_hash) VALUES ($1, $2, $3) RETURNING id, email, name, avatar, created_at, last_login_at',
+          [email, name, hashPassword(password)]
+        );
+      } catch (err) {
+        if (/duplicate key|unique/i.test(String(err && err.message))) throw httpError(409, 'email_taken', 'an account with that email already exists');
+        throw err;
+      }
+      const user = rows[0];
+      const token = await createSession(ctx, user.id);
+      noteLoginSuccess(ctx);
+      const merged = await mergeDeviceWatchlist(user.id, softDeviceId(ctx));
+      json(ctx.res, 201, { user: publicUser(user), merged }, { extra: setSessionCookie(ctx, token) });
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/v1\/auth\/login$/,
+    handler: async (ctx) => {
+      if (loginBlocked(ctx)) throw httpError(429, 'too_many_attempts', 'too many attempts — try again in 15 minutes');
+      const email = authEmail(ctx.body);
+      const password = String((ctx.body && ctx.body.password) || '');
+      if (!password) throw httpError(400, 'invalid_credentials', 'enter your email and password');
+      const rows = await q(
+        'SELECT id, email, name, avatar, password_hash, created_at, last_login_at FROM sf_users WHERE email = $1 LIMIT 1',
+        [email]
+      );
+      const user = rows[0];
+      // Generic failure — never reveal whether the email or the password was wrong.
+      if (!user || !verifyPassword(password, user.password_hash)) {
+        noteLoginFailure(ctx);
+        throw httpError(401, 'invalid_credentials', 'wrong email or password');
+      }
+      noteLoginSuccess(ctx);
+      // opportunistic cleanup of expired session rows
+      await x('DELETE FROM sf_sessions WHERE expires_at < now()');
+      const token = await createSession(ctx, user.id);
+      await x('UPDATE sf_users SET last_login_at = now() WHERE id = $1', [user.id]);
+      const merged = await mergeDeviceWatchlist(user.id, softDeviceId(ctx));
+      json(ctx.res, 200, { user: publicUser(user), merged }, { extra: setSessionCookie(ctx, token) });
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/v1\/auth\/logout$/,
+    handler: async (ctx) => {
+      const token = parseCookies(ctx.req.headers.cookie)[SESSION_COOKIE];
+      if (token && token.length <= 128) {
+        await x('DELETE FROM sf_sessions WHERE token_hash = $1', [tokenHash(token)]);
+      }
+      json(ctx.res, 200, { ok: true }, { extra: clearSessionCookie(ctx) });
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/v1\/auth\/me$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'not signed in');
+      ok(ctx, { user: publicUser(user) });
+    },
+  },
+
+  // ── account profile + settings sync (signed-in only) ────────────────────
+  {
+    method: 'PATCH',
+    pattern: /^\/v1\/me$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'not signed in');
+      const updates = [];
+      const params = [];
+      if (ctx.body && ctx.body.name !== undefined) {
+        updates.push(`name = $${params.length + 1}`);
+        params.push(authName(ctx.body));
+      }
+      if (ctx.body && ctx.body.avatar !== undefined) {
+        const avatar = ctx.body.avatar === null ? null : profileAvatar(ctx.body);
+        updates.push(`avatar = $${params.length + 1}`);
+        params.push(avatar);
+      }
+      if (!updates.length) throw httpError(400, 'nothing_to_update', 'provide name and/or avatar');
+      params.push(user.id);
+      const rows = await x(
+        `UPDATE sf_users SET ${updates.join(', ')} WHERE id = $${params.length} RETURNING id, email, name, avatar, created_at, last_login_at`,
+        params
+      );
+      ok(ctx, { user: publicUser(rows[0]) });
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/v1\/me\/settings$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'not signed in');
+      const rows = await q('SELECT settings FROM sf_user_settings WHERE user_id = $1 LIMIT 1', [user.id]);
+      ok(ctx, { settings: rows[0] ? rows[0].settings || {} : {} });
+    },
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/v1\/me\/settings$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'not signed in');
+      const settings = cleanSettingsBlob(ctx.body && ctx.body.settings);
+      await x(
+        `INSERT INTO sf_user_settings (user_id, settings, updated_at)
+         VALUES ($1, $2::jsonb, now())
+         ON CONFLICT (user_id) DO UPDATE SET settings = $2::jsonb, updated_at = now()`,
+        [user.id, JSON.stringify(settings)]
+      );
+      ok(ctx, { ok: true, saved: Object.keys(settings).length });
+    },
+  },
+
+  // ── watch history (signed-in) — powers Continue watching + Because you watched ──
+  {
+    method: 'POST',
+    pattern: /^\/v1\/history$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'sign in to sync your watch history');
+      const title = titleId(ctx);
+      const known = await q('SELECT 1 AS ok FROM sf_titles WHERE id = $1 LIMIT 1', [title]);
+      if (!known.length) throw httpError(404, 'title_not_found', `no title with id ${title}`);
+      const clamp = (value) => {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.max(0, Math.min(1e9, n)) : null;
+      };
+      const ratioRaw = Number(ctx.body && ctx.body.position_ratio);
+      const ratio = Number.isFinite(ratioRaw) ? Math.max(0, Math.min(1, ratioRaw)) : 0;
+      const completed = ratio >= 0.97 || !!(ctx.body && ctx.body.completed);
+      const device = softDeviceId(ctx) || 'unknown';
+      const rows = await x(
+        `INSERT INTO sf_watch_events (user_id, device_id, title_id, position_ratio, position_seconds, duration_seconds, completed, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+         ON CONFLICT (user_id, title_id) DO UPDATE SET
+           device_id = EXCLUDED.device_id,
+           position_ratio = EXCLUDED.position_ratio,
+           position_seconds = EXCLUDED.position_seconds,
+           duration_seconds = EXCLUDED.duration_seconds,
+           completed = EXCLUDED.completed,
+           updated_at = now()
+         RETURNING title_id, position_ratio, completed, updated_at`,
+        [user.id, device, title, ratio, clamp(ctx.body && ctx.body.position_seconds), clamp(ctx.body && ctx.body.duration_seconds), completed]
+      );
+      created(ctx, { ok: true, event: rows[0] });
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/v1\/history$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'sign in to sync your watch history');
+      const limitRaw = Number(ctx.url.searchParams.get('limit'));
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, limitRaw)) : 50;
+      const items = await q(
+        `SELECT e.title_id, e.position_ratio, e.position_seconds, e.duration_seconds, e.completed, e.updated_at,
+                t.title, t.poster, t.year, t.genre, t.maturity, t.kind, t.duration_min, t.video_key
+         FROM sf_watch_events e JOIN sf_titles t ON t.id = e.title_id
+         WHERE e.user_id = $1
+         ORDER BY e.updated_at DESC
+         LIMIT $2`,
+        [user.id, limit]
+      );
+      ok(ctx, { count: items.length, items });
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/v1\/history$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'sign in to sync your watch history');
+      const titleParam = String(ctx.url.searchParams.get('title_id') || (ctx.body && ctx.body.title_id) || '').trim();
+      if (titleParam) {
+        const title = titleId(ctx);
+        const rows = await x('DELETE FROM sf_watch_events WHERE user_id = $1 AND title_id = $2 RETURNING id', [user.id, title]);
+        ok(ctx, { ok: true, removed: rows.length });
+        return;
+      }
+      const rows = await x('DELETE FROM sf_watch_events WHERE user_id = $1 RETURNING id', [user.id]);
+      ok(ctx, { ok: true, removed: rows.length });
+    },
+  },
+
+  // ── "Because you watched …" — real category overlap from the account's history ──
+  {
+    method: 'GET',
+    pattern: /^\/v1\/recommendations$/,
+    handler: async (ctx) => {
+      const user = await currentUser(ctx);
+      if (!user) throw httpError(401, 'unauthorized', 'sign in to get recommendations');
+      const [last] = await q(
+        `SELECT t.id AS title_id, t.title, t.genre
+         FROM sf_watch_events e JOIN sf_titles t ON t.id = e.title_id
+         WHERE e.user_id = $1
+         ORDER BY e.updated_at DESC LIMIT 1`,
+        [user.id]
+      );
+      if (!last) {
+        ok(ctx, { source: null, items: [] });
+        return;
+      }
+      const items = await q(
+        `WITH affinity AS (
+           SELECT t.genre AS genre, count(*)::int AS n
+           FROM sf_watch_events e JOIN sf_titles t ON t.id = e.title_id
+           WHERE e.user_id = $1
+           GROUP BY t.genre
+         )
+         SELECT t.id, t.title, t.synopsis, t.cast_list, t.poster, t.year, t.maturity, t.genre, t.kind,
+                t.seasons, t.duration_min, t.quality, t.rating, t.video_key, t.featured, t.sort,
+                a.n AS affinity
+         FROM sf_titles t JOIN affinity a ON a.genre = t.genre
+         WHERE NOT EXISTS (SELECT 1 FROM sf_watch_events e WHERE e.user_id = $1 AND e.title_id = t.id)
+         ORDER BY a.n DESC, t.featured DESC, t.sort
+         LIMIT 12`,
+        [user.id]
+      );
+      ok(ctx, { source: last, items });
     },
   },
 ];
 
 // Test-only exports (pure helpers; never used by the HTTP layer directly).
-export const __internals = { VIDEO_KEYS, generateDayRows, channelMatches, fnv, utcDayKey, watchlistScope, profileName, pinValue };
+export const __internals = {
+  VIDEO_KEYS,
+  generateDayRows,
+  channelMatches,
+  fnv,
+  utcDayKey,
+  watchlistScope,
+  profileName,
+  pinValue,
+  hashPassword,
+  verifyPassword,
+  catalogFilters,
+  cleanSettingsBlob,
+  /** Reset the in-memory login rate limiter (test isolation only). */
+  __clearLoginFailures: () => loginFailures.clear(),
+};

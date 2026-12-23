@@ -37,7 +37,15 @@ const post = (path, body, method = 'POST') => ({
 });
 
 export const api = {
-  catalog: () => request('/catalog'),
+  catalog: (filters) => {
+    const params = new URLSearchParams();
+    if (filters && filters.genre) params.set('genre', filters.genre);
+    if (filters && filters.kind) params.set('kind', filters.kind);
+    if (filters && filters.q) params.set('q', filters.q);
+    if (filters && filters.sort) params.set('sort', filters.sort);
+    const qs = params.toString();
+    return request(`/catalog${qs ? `?${qs}` : ''}`);
+  },
   stats: () => request('/stats'),
   epg: () => request('/epg'),
   streamUrl: (key) => request(`/stream/${encodeURIComponent(key)}`),
@@ -47,10 +55,33 @@ export const api = {
   setPin: (profileId, deviceId, pin) => request(`/profiles/${profileId}`, post(`/profiles/${profileId}`, { device_id: deviceId, pin }, 'PATCH')),
   verifyPin: (profileId, deviceId, pin) => request(`/profiles/${profileId}/verify`, post(`/profiles/${profileId}/verify`, { device_id: deviceId, pin })),
 
+  // ── auth (AUTH-PATTERN): cookie sessions; guests keep the device scope ──
+  auth: {
+    me: () => request('/auth/me'),
+    register: (payload) => request('/auth/register', post('/auth/register', payload)),
+    login: (payload) => request('/auth/login', post('/auth/login', payload)),
+    logout: () => request('/auth/logout', post('/auth/logout', {})),
+  },
+
+  // ── account profile + settings sync (signed-in only) ──
+  updateAccount: (payload) => request('/me', post('/me', payload, 'PATCH')),
+  mySettings: () => request('/me/settings'),
+  putMySettings: (settings) => request('/me/settings', post('/me/settings', { settings }, 'PUT')),
+
+  // watch history (signed-in) — Continue watching + Because you watched
+  history: (limit = 50) => request(`/history?limit=${limit}`),
+  reportHistory: (payload) => request('/history', post('/history', payload)),
+  clearHistory: (titleId) =>
+    request(titleId ? `/history?title_id=${encodeURIComponent(titleId)}` : '/history', { method: 'DELETE' }),
+  recommendations: () => request('/recommendations'),
+
+  // My List: server-scoped by the session when signed in, by device for guests
   watchlist: (deviceId) => request(`/watchlist?device_id=${encodeURIComponent(deviceId)}`),
   addWatchlist: (deviceId, titleId) => request('/watchlist', post('/watchlist', { device_id: deviceId, title_id: titleId })),
   removeWatchlist: (deviceId, titleId) =>
     request(`/watchlist?device_id=${encodeURIComponent(deviceId)}&title_id=${encodeURIComponent(titleId)}`, { method: 'DELETE' }),
+  reorderWatchlist: (order, deviceId) =>
+    request('/watchlist/reorder', post('/watchlist/reorder', { order, device_id: deviceId }, 'PATCH')),
 };
 
 // ── device identity ─────────────────────────────────────────────────────────

@@ -19,6 +19,8 @@ import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
 import { CatalogProvider, useCatalog } from './context/CatalogContext';
 import { ProfilesProvider, useProfiles } from './context/ProfilesContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import AuthScreen from './components/AuthScreen';
 import QuickActions from './components/QuickActions';
 import { createPressHandlers } from './lib/pressHandlers';
 import TopTen, { rankTopTen } from './components/TopTen';
@@ -44,6 +46,8 @@ import { useT } from './i18n/strings';
 import { allowsTitle } from './data/catalog';
 import { useEpg, liveSlot } from './lib/epg';
 import { resolveStreamUrl } from './lib/api';
+import { useBecauseYouWatched } from './lib/personalize';
+import { useBrowseQuery } from './lib/browseQuery';
 
 const SEEN_KEY = `streamflix.whatsnew.${APP_VERSION}`;
 
@@ -52,6 +56,7 @@ function Shell() {
   const party = useParty();
   const library = useLibrary();
   const notifications = useNotifications();
+  const auth = useAuth();
   const { catalog, featured, comingSoon, stats, genres, loading: catalogLoading, error: catalogError, reload: reloadCatalog } = useCatalog();
   const { profiles, active, activeId, profileName, kids, loading: profilesLoading, error: profilesError, refresh: refreshProfiles, activate, createProfile, setPin, verifyPin } = useProfiles();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -59,6 +64,7 @@ function Shell() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityTab, setActivityTab] = useState('downloads');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
@@ -382,12 +388,16 @@ function Shell() {
     surpriseMe,
     topTen,
     remind,
+    onSignIn: () => setAuthOpen(true),
     onAddToCollection: (item) => {
       setCollectionFocus(item);
       setCollectionsOpen(true);
     },
-    catalog: visibleCatalog,
-    featured: visibleCatalog,
+    // null only while the catalogue is still loading (an empty array after load
+    // means "loaded, nothing matches the filters" — a different, honest state)
+    catalog: catalog === null ? null : visibleCatalog,
+    featured: catalog === null ? null : visibleCatalog,
+    catalogReady: catalog !== null,
     comingSoon,
     stats,
     t,
@@ -505,6 +515,32 @@ function Shell() {
             >
               <Icon name="settings" size={17} />
             </button>
+            {auth.user ? (
+              <button
+                type="button"
+                className="account-chip"
+                onClick={() => setProfileMenuOpen(open => !open)}
+                aria-label={`Account: ${auth.user.name} — open the account menu`}
+                aria-expanded={profileMenuOpen}
+                title={`Signed in as ${auth.user.name}`}
+              >
+                <span className="account-chip__avatar" aria-hidden="true">
+                  {auth.user.name.trim().slice(0, 1).toUpperCase()}
+                </span>
+                <span className="account-chip__name">{auth.user.name.split(' ')[0]}</span>
+              </button>
+            ) : !auth.booting && (
+              <button
+                type="button"
+                className="signin-btn"
+                onClick={() => setAuthOpen(true)}
+                aria-label="Sign in to sync your list and watch history"
+                title="Sign in — guests keep everything"
+              >
+                <Icon name="users" size={15} />
+                <span>Sign in</span>
+              </button>
+            )}
             <span className="tier-badge tier-free" title="StreamFlix is free and ad-supported">
               FREE · ADS
             </span>
@@ -530,6 +566,23 @@ function Shell() {
               <ProfileMenu
                 open={profileMenuOpen}
                 onClose={() => setProfileMenuOpen(false)}
+                account={{
+                  user: auth.user,
+                  synced: !library.syncError,
+                  onSignIn: () => {
+                    setProfileMenuOpen(false);
+                    setAuthOpen(true);
+                  },
+                  onSignOut: async () => {
+                    setProfileMenuOpen(false);
+                    try {
+                      await auth.logout();
+                      notify('Signed out — back to guest mode on this device');
+                    } catch (err) {
+                      notify('Sign out failed — you are still signed in');
+                    }
+                  },
+                }}
                 profiles={(profiles || []).map(p => ({
                   id: p.id,
                   name: p.name,
@@ -556,7 +609,7 @@ function Shell() {
           <span>
             {catalogError
               ? `The catalogue could not be loaded — ${catalogError.message || 'the service is unreachable.'}`
-              : 'My List changes could not be synced to the server — they are still saved on this device.'}
+              : 'Your list and watch progress could not be synced to the server — they are still saved on this device.'}
           </span>
           {catalogError && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={reloadCatalog}>Retry</button>
@@ -725,6 +778,20 @@ function Shell() {
             },
           },
           {
+            id: 'cmd:auth',
+            label: auth.user ? `Sign out (${auth.user.name})` : 'Sign in to sync',
+            meta: auth.user ? 'End the session on this device' : 'Accounts sync list, history and settings',
+            glyph: auth.user ? '⏏' : '⇄',
+            badge: 'app',
+            run: () => {
+              if (auth.user) {
+                auth.logout().then(() => notify('Signed out — back to guest mode')).catch(() => notify('Sign out failed'));
+              } else {
+                setAuthOpen(true);
+              }
+            },
+          },
+          {
             id: 'cmd:whatsnew',
             label: "What's new",
             meta: `v${APP_VERSION} release notes`,
@@ -742,10 +809,16 @@ function Shell() {
           setSettingsOpen(false);
           setWhatsNewOpen(true);
         }}
+        onSignIn={() => {
+          setSettingsOpen(false);
+          setAuthOpen(true);
+        }}
         notify={notify}
       />
 
       <WhatsNew open={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
+
+      <AuthScreen open={authOpen} onClose={() => setAuthOpen(false)} notify={notify} />
 
       {mini && !selected && (
         <MiniPlayer
@@ -960,7 +1033,12 @@ function Shell() {
 }
 
 /* ───────────────────────────── HOME ───────────────────────────── */
-function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggleListItem, t, catalog, featured, comingSoon, stats, notify, surpriseMe, topTen, remind, pressFor }) {
+function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggleListItem, t, catalog, featured, comingSoon, stats, notify, surpriseMe, topTen, remind, pressFor, onSignIn }) {
+  const auth = useAuth();
+  // "Because you watched …" — the server computes it from the account's
+  // history when signed in; guests get the same arithmetic over local data.
+  // (hook order is fixed — called before the loading early-return)
+  const because = useBecauseYouWatched(catalog || [], library.progress, library.updated, auth.user);
   if (!catalog) {
     // the catalogue loads from the backend — show an honest placeholder
     return (
@@ -1004,6 +1082,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
     .filter(item => (library.progress[item.id] || 0) >= 0.9)
     .sort((a, b) => (library.updated[b.id] || 0) - (library.updated[a.id] || 0))
     .slice(0, 10);
+  const becauseItems = (because.items || []).filter(item => allowsTitle(item, settings)).slice(0, 12);
 
   return (
     <>
@@ -1067,13 +1146,28 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
 
       <TopTen items={topTen} onOpen={openDetail} />
 
-      {(continuing.length > 0 || listed.length > 0 || forYou.length > 0 || finished.length > 0) && (
+      {(continuing.length > 0 || listed.length > 0 || forYou.length > 0 || finished.length > 0 || becauseItems.length > 0) && (
         <section className="shelves">
+          {!auth.user && (continuing.length > 0 || listed.length > 0) && (
+            <p className="shelves__guest">
+              <span className="shelves__guest-pill">Guest · this device</span>
+              <button type="button" onClick={onSignIn}>Sign in to sync</button>
+            </p>
+          )}
           {forYou.length > 0 && (
             <Shelf
               title="For you"
               hint={`because you liked ${likedGenres.slice(0, 2).join(' · ')}`}
               items={forYou}
+              onOpen={openDetail}
+              pressFor={pressFor}
+            />
+          )}
+          {becauseItems.length > 0 && because.source && (
+            <Shelf
+              title={`Because you watched ${because.source.title}`}
+              hint={because.computed === 'server' ? 'from your watch history · synced' : 'from your watch history on this device'}
+              items={becauseItems}
               onOpen={openDetail}
               pressFor={pressFor}
             />
@@ -1101,10 +1195,12 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
           {listed.length > 0 && (
             <Shelf
               title="My List"
-              hint={`${library.count} saved`}
+              hint={`${library.count} saved${auth.user ? ' · synced' : ''}`}
               items={listed}
               onOpen={openDetail}
+              onPlay={openTitle}
               onRemove={toggleListItem}
+              onMove={library.move}
               pressFor={pressFor}
             />
           )}
@@ -1119,7 +1215,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
           <h2>Look closer.</h2>
           <p>Our liquid-glass hero bends light in real time. Move your cursor — the glass follows. Click it to morph shapes.</p>
           <div className="hero-cta">
-            <button className="btn btn-red" onClick={() => openDetail(catalog[7] || catalog[0])}>Watch Automaton</button>
+            <button className="btn btn-red" onClick={() => catalog[0] && openDetail(catalog[7] || catalog[0])}>Watch Automaton</button>
             <button className="btn btn-ghost" onClick={() => go('browse')}>Browse all →</button>
           </div>
           <p className="tiny-note">
@@ -1127,7 +1223,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
           </p>
         </div>
         <div className="promo-glass">
-          {settings.lite ? (
+          {featured.length > 0 && (settings.lite ? (
             <div className="promo-lite">
               <img src={featured[0].src} alt={featured[0].alt} />
               <p>Lite mode — the liquid-glass lens is paused to save GPU time.</p>
@@ -1142,7 +1238,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
             dispersion={0.35}
             interaction="follow"
           />
-          )}
+          ))}
         </div>
       </section>
     </>
@@ -1150,7 +1246,7 @@ function HomeTab({ isMobile, openTitle, openDetail, go, settings, library, toggl
 }
 
 /* ── SHELF ── */
-function Shelf({ title, hint, items, progress, onOpen, onRemove, pressFor }) {
+function Shelf({ title, hint, items, progress, onOpen, onPlay, onRemove, onMove, pressFor }) {
   return (
     <div className="shelf">
       <div className="shelf__head">
@@ -1158,7 +1254,7 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove, pressFor }) {
         <span>{hint}</span>
       </div>
       <div className="shelf__row">
-        {items.map(item => {
+        {items.map((item, index) => {
           const ratio = progress ? progress[item.id] || 0 : 0;
           const press = pressFor?.(item);
           return (
@@ -1186,19 +1282,66 @@ function Shelf({ title, hint, items, progress, onOpen, onRemove, pressFor }) {
                   {ratio > 0 ? `${Math.round(ratio * 100)}% watched` : `${item.year} · ${item.genre}`}
                 </em>
               </div>
-              {onRemove && (
-                <button
-                  type="button"
-                  className="shelf-card__remove"
-                  aria-label={`Remove ${item.title} from My List`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onRemove(item);
-                  }}
-                >
-                  ✕
-                </button>
-              )}
+              <div className="shelf-card__tools">
+                {onPlay && (
+                  <button
+                    type="button"
+                    className="shelf-card__tool"
+                    aria-label={`Play ${item.title}`}
+                    title="Play"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onPlay(item);
+                    }}
+                  >
+                    <Icon name="play" size={13} />
+                  </button>
+                )}
+                {onMove && (
+                  <>
+                    <button
+                      type="button"
+                      className="shelf-card__tool"
+                      aria-label={`Move ${item.title} earlier in My List`}
+                      title="Move up"
+                      disabled={index === 0}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onMove(item.id, -1);
+                      }}
+                    >
+                      <Icon name="chevronUp" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="shelf-card__tool"
+                      aria-label={`Move ${item.title} later in My List`}
+                      title="Move down"
+                      disabled={index === items.length - 1}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onMove(item.id, 1);
+                      }}
+                    >
+                      <Icon name="chevronDown" size={13} />
+                    </button>
+                  </>
+                )}
+                {onRemove && (
+                  <button
+                    type="button"
+                    className="shelf-card__tool"
+                    aria-label={`Remove ${item.title} from My List`}
+                    title="Remove"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onRemove(item);
+                    }}
+                  >
+                    <Icon name="close" size={13} />
+                  </button>
+                )}
+              </div>
             </article>
           );
         })}
@@ -1241,26 +1384,43 @@ function CardPreview({ item, poster }) {
 }
 
 /* ──────────────────────────── BROWSE ──────────────────────────── */
-function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection, pressFor }) {
+/**
+ * The grid runs real SQL on the backend: genre / kind / search / sort are
+ * query params on /api/v1/catalog (debounced); the runtime length slices and
+ * the maturity ceiling stay client-side. Last-good rows stay visible while
+ * the next query loads; failures get an inline retry.
+ */
+const KINDS = [
+  { id: 'all', label: 'Movies & series' },
+  { id: 'movie', label: 'Movies' },
+  { id: 'series', label: 'Series' },
+];
+
+function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, openTitle, openDetail, library, toggleListItem, toggleDownload, settings, t, notify, onAddToCollection, pressFor }) {
   const [hovered, setHovered] = React.useState(null);
   const [sort, setSort] = React.useState('match');
   const [length, setLength] = React.useState('any');
+  const [kind, setKind] = React.useState('all');
+
+  const query = useBrowseQuery({
+    genre: genre && genre !== 'All Titles' ? genre : null,
+    kind: kind !== 'all' ? kind : null,
+    q: search && search.trim() ? search.trim() : null,
+    sort,
+  });
+
   const sorted = React.useMemo(() => {
-    // rating-first (only real ratings exist), then release year
-    const matchOf = item => (Number.parseFloat(String(item.rating || '')) || 0) * 10 + (item.year ? item.year - 2000 : 0);
     const minsOf = item => Number.parseInt(item.duration, 10) || 0;
-    const rows = filtered.filter(item => {
-      if (length === 'short') return minsOf(item) < 100;
-      if (length === 'mid') return minsOf(item) >= 100 && minsOf(item) <= 130;
-      if (length === 'long') return minsOf(item) > 130;
-      return true;
-    });
-    if (sort === 'new') rows.sort((a, b) => (b.year || 0) - (a.year || 0) || matchOf(b) - matchOf(a));
-    else if (sort === 'az') rows.sort((a, b) => a.title.localeCompare(b.title));
-    else if (sort === 'short') rows.sort((a, b) => minsOf(a) - minsOf(b));
-    else rows.sort((a, b) => matchOf(b) - matchOf(a));
-    return rows;
-  }, [filtered, sort, length]);
+    return query.rows
+      .filter(item => allowsTitle(item, settings))
+      .filter(item => {
+        if (length === 'short') return minsOf(item) < 100;
+        if (length === 'mid') return minsOf(item) >= 100 && minsOf(item) <= 130;
+        if (length === 'long') return minsOf(item) > 130;
+        return true;
+      });
+  }, [query.rows, length, settings.maturityLimit, settings.kidsMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <section className="browse">
       <div className="section-head">
@@ -1280,6 +1440,20 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
               onClick={() => setGenre(name)}
             >
               {name}
+            </button>
+          ))}
+          <span className="browse-divider" aria-hidden="true" />
+          {KINDS.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              className="browse-chip browse-chip--len"
+              data-on={kind === option.id || undefined}
+              aria-pressed={kind === option.id}
+              onClick={() => setKind(option.id)}
+              title="Filter by kind"
+            >
+              {option.label}
             </button>
           ))}
           <span className="browse-divider" aria-hidden="true" />
@@ -1325,13 +1499,22 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
           </div>
         </div>
       </div>
+
+      {query.error && (
+        <div className="browse-error" role="alert">
+          <span>The catalogue filter could not be loaded — {query.error.message || 'the service is unreachable.'}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={query.retry}>Retry</button>
+        </div>
+      )}
+
       <div className="browse-layout">
         <div className="wheel-box">
           <div className="wheel-head">
             <span>GENRE</span>
             <strong>{search ? `Search: “${search}”` : genre}</strong>
             <em>
-              {sorted.length} {sorted.length === 1 ? 'title' : 'titles'} · {sort}
+              {query.loading ? 'filtering…' : `${sorted.length} ${sorted.length === 1 ? 'title' : 'titles'} · ${sort}`}
+              {kind !== 'any' && kind !== 'all' ? ` · ${KINDS.find(option => option.id === kind).label.toLowerCase()}` : ''}
               {length !== 'any' ? ` · ${LENGTHS.find(option => option.id === length).label}` : ''}
             </em>
           </div>
@@ -1355,12 +1538,15 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
             onChange={(_index, item) => setGenre(item)}
           />
         </div>
-        <div className="grid">
-          {sorted.length === 0 && (
+        <div className={`grid${query.loading && sorted.length ? ' grid--refreshing' : ''}`} aria-busy={query.loading || undefined}>
+          {!query.loading && sorted.length === 0 && !query.error && (
             <p className="empty">
               {search ? `No titles match “${search}”.` : 'Nothing in this slice.'} Try another genre, clear the
               length filter, or search again.
             </p>
+          )}
+          {query.loading && sorted.length === 0 && !query.error && (
+            <p className="empty" role="status">Loading the catalogue…</p>
           )}
           {sorted.map(item => {
             const press = pressFor?.(item);
@@ -1451,18 +1637,19 @@ function BrowseTab({ isMobile, genre, setGenre, wheelGenres, search, filtered, o
 
 /* ───────────────────────────── LIBRARY ─────────────────────────── */
 /**
- * The Library tab — an honest home for everything saved on this device:
- * My List (synced to the server watchlist), the queue, downloads and
- * collections. No paid plans, no billing, no gift cards.
+ * The Library tab — an honest home for everything saved: My List (synced to
+ * the server watchlist — account-scoped when signed in, this device when a
+ * guest), the queue, downloads and collections. No paid tiers, no billing.
  */
-function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
+function LibraryTab({ library, go, t, openDetail, openTitle, catalog, setQueueOpen, onSignIn }) {
+  const auth = useAuth();
   const ready = Object.values(library.downloads).filter(d => d.state === 'ready').length;
   const listed = library.list
     .map(id => (catalog || []).find(item => item.id === id))
     .filter(Boolean)
     .slice(0, 12);
   const cards = [
-    { id: 'list', label: 'My List', value: library.count, hint: 'Saved for later — synced to your device watchlist', go: () => go('home') },
+    { id: 'list', label: 'My List', value: library.count, hint: auth.user ? 'Saved for later — synced across your account' : 'Saved for later — synced to this device', go: () => go('home') },
     { id: 'queue', label: 'Queue', value: library.queue.length, hint: 'What plays next', go: () => setQueueOpen?.(true) },
     { id: 'downloads', label: 'Downloads', value: library.downloadCount, hint: ready ? ready + ' ready · site sample media' : 'Site sample media', go: () => go('home') },
     { id: 'collections', label: 'Collections', value: library.collectionCount, hint: 'Your own lists', go: () => go('home') },
@@ -1474,6 +1661,27 @@ function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
         <h2>{t('library.title')}</h2>
         <p>{t('library.sub')}</p>
       </div>
+
+      <div className="library-sync" role="status">
+        {auth.user ? (
+          <>
+            <span className="library-sync__pill">✓ Synced</span>
+            <span className="library-sync__text">
+              Signed in as <strong>{auth.user.name}</strong> — My List, watch history and settings follow your
+              account to every device{library.syncError ? ' (last sync attempt failed — retrying on the next change)' : ''}.
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="library-sync__pill library-sync__pill--guest">Guest · this device</span>
+            <span className="library-sync__text">
+              My List and watch progress are saved on this device only.
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onSignIn}>Sign in to sync</button>
+          </>
+        )}
+      </div>
+
       <div className="plans-row">
         {cards.map(card => (
           <button
@@ -1495,7 +1703,7 @@ function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
         <section className="shelves">
           <div className="shelf">
             <div className="shelf__head">
-              <h3>On this device</h3>
+              <h3>{auth.user ? 'My List · synced' : 'On this device'}</h3>
               <span>{library.count} saved</span>
             </div>
             <div className="shelf__row">
@@ -1509,6 +1717,19 @@ function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
                     <strong>{item.title}</strong>
                     <em>{item.year} · {item.genre}</em>
                   </div>
+                  <div className="shelf-card__tools">
+                    <button
+                      type="button"
+                      className="shelf-card__tool"
+                      aria-label={`Play ${item.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openTitle(item);
+                      }}
+                    >
+                      <Icon name="play" size={13} />
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -1517,8 +1738,10 @@ function LibraryTab({ library, go, t, openDetail, catalog, setQueueOpen }) {
       )}
 
       <p className="plans-note">
-        StreamFlix is free with ads. Everything here lives on this device (My List also syncs to the
-        server watchlist) — nothing is billed, and there are no paid tiers.
+        StreamFlix is free with ads. {auth.user
+          ? 'My List, watch history and settings sync to your account.'
+          : 'Everything here lives on this device (My List also syncs to the server watchlist).'}
+        Nothing is billed, and there are no paid tiers.
       </p>
     </section>
   );
@@ -1804,18 +2027,20 @@ function LiveTab({ openTitle, openDetail, isMobile, settings, t }) {
 
 export default function App() {
   return (
-    <SettingsProvider>
-      <CatalogProvider>
-        <LibraryProvider>
-          <NotificationsProvider>
-            <ProfilesProvider>
-              <PartyProvider>
-                <Shell />
-              </PartyProvider>
-            </ProfilesProvider>
-          </NotificationsProvider>
-        </LibraryProvider>
-      </CatalogProvider>
-    </SettingsProvider>
+    <AuthProvider>
+      <SettingsProvider>
+        <CatalogProvider>
+          <LibraryProvider>
+            <NotificationsProvider>
+              <ProfilesProvider>
+                <PartyProvider>
+                  <Shell />
+                </PartyProvider>
+              </ProfilesProvider>
+            </NotificationsProvider>
+          </LibraryProvider>
+        </CatalogProvider>
+      </SettingsProvider>
+    </AuthProvider>
   );
 }

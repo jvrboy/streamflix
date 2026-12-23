@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSettings, ACCENTS, THEMES, QUALITIES, SPEEDS, TEXT_SCALES, SLEEP_TIMERS } from '../context/SettingsContext';
 import { useLibrary } from '../context/LibraryContext';
+import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../data/changelog';
 import { MATURITY_LEVELS } from '../data/catalog';
 import { LANGUAGES } from '../i18n/strings';
@@ -85,13 +86,20 @@ const SHORTCUTS = [
   ['?', 'Player shortcut map (in the player)'],
 ];
 
-export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify }) {
+export default function SettingsPanel({ open, onClose, onOpenWhatsNew, onSignIn, notify }) {
   const s = useSettings();
   const library = useLibrary();
+  const auth = useAuth();
   const closeRef = useRef(null);
   const [installed, setInstalled] = useState(() => isStandalone());
   const [installable, setInstallable] = useState(() => canInstall());
   const [swReady, setSwReady] = useState(false);
+  const [accountName, setAccountName] = useState('');
+  const [savingName, setSavingName] = useState(false);
+
+  useEffect(() => {
+    if (open) setAccountName(auth.user ? auth.user.name : '');
+  }, [open, auth.user]);
 
   useEffect(() => {
     const onAvailable = () => setInstallable(true);
@@ -174,6 +182,20 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
 
   if (!open) return null;
 
+  const saveAccountName = async () => {
+    const clean = accountName.trim();
+    if (!auth.user || !clean || clean.length < 2 || savingName) return;
+    setSavingName(true);
+    try {
+      await auth.updateAccount({ name: clean.slice(0, 80) });
+      notify?.(`Account name saved: ${clean.slice(0, 80)}`);
+    } catch (err) {
+      notify?.(err.message || 'Could not save the name — try again');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
   return (
     <div className="set-backdrop" onPointerDown={onClose}>
       <aside
@@ -187,7 +209,9 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
           <div>
             <p className="eyebrow">Preferences</p>
             <h2>Settings</h2>
-            <p className="set__version">StreamFlix v{APP_VERSION} · saved on this device</p>
+            <p className="set__version">
+              StreamFlix v{APP_VERSION} · {auth.user ? 'synced to your account' : 'saved on this device'}
+            </p>
           </div>
           <button ref={closeRef} type="button" className="set__close" onClick={onClose} aria-label="Close settings">
             ✕
@@ -195,6 +219,68 @@ export default function SettingsPanel({ open, onClose, onOpenWhatsNew, notify })
         </header>
 
         <div className="set__body">
+          <Group
+            title="Account"
+            note={
+              auth.user
+                ? 'Your name, settings, My List and watch history sync across every signed-in device.'
+                : 'Guests keep everything — an account only adds sync.'
+            }
+          >
+            {auth.user ? (
+              <>
+                <Row title={auth.user.name} hint={auth.user.email}>
+                  <span className="set__sync-pill" title={library.syncError ? 'Last sync attempt failed — retried on the next change' : 'Synced'}>
+                    {library.syncError ? '↻ retrying' : '✓ synced'}
+                  </span>
+                </Row>
+                <Row title="Account name" hint="How StreamFlix greets you.">
+                  <div className="set__name-edit">
+                    <input
+                      value={accountName}
+                      onChange={event => setAccountName(event.target.value.slice(0, 80))}
+                      placeholder="Your name"
+                      aria-label="Account name"
+                      maxLength={80}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-red btn-sm"
+                      disabled={savingName || accountName.trim().length < 2 || accountName.trim() === auth.user.name}
+                      onClick={saveAccountName}
+                    >
+                      {savingName ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                </Row>
+                <Row title="Sign out" hint="The device keeps browsing as a guest.">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={async () => {
+                      try {
+                        await auth.logout();
+                        notify?.('Signed out — settings stay on this device');
+                      } catch (err) {
+                        notify?.('Sign out failed — try again');
+                      }
+                    }}
+                  >
+                    Sign out
+                  </button>
+                </Row>
+              </>
+            ) : (
+              <>
+                <Row title="Guest · this device" hint="My List, progress and settings are stored locally only.">
+                  <button type="button" className="btn btn-red btn-sm" onClick={onSignIn}>
+                    Sign in to sync
+                  </button>
+                </Row>
+              </>
+            )}
+          </Group>
+
           <Group title="Appearance" note="Repaints the whole app instantly.">
             <div className="set__themes">
               {Object.entries(THEMES).map(([id, theme]) => (

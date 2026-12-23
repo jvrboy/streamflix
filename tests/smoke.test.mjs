@@ -107,6 +107,70 @@ test('watchlist: add → list → delete roundtrip', async () => {
   assert.equal(after.json.count, 0);
 });
 
+// ── auth roundtrip through the real HTTP layer (cookies included) ─────────────
+const cookieOf = (res) => {
+  const raw = res.headers.getSetCookie ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean);
+  return (raw && raw[0] ? raw[0].split(';')[0] : '');
+};
+
+test('auth: register → me → history → recommendations → logout, all with the session cookie', async () => {
+  // guest add first, so the login merge has something to merge
+  await send('POST', '/api/v1/watchlist', { device_id: 'smoke-device', title_id: 'title-1' });
+
+  const registered = await send('POST', '/api/v1/auth/register', {
+    name: 'Smoke Tester', email: 'smoke@example.com', password: 'correct horse 9', device_id: 'smoke-device',
+  });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.json.user.email, 'smoke@example.com');
+  assert.equal(registered.json.merged, 1); // the guest row joined the account
+  const setCookie = registered.headers.getSetCookie()[0];
+  const cookie = setCookie.split(';')[0];
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /SameSite=Lax/);
+  assert.match(setCookie, /Max-Age=2592000/);
+
+  const me = await fetch(`${origin}/api/v1/auth/me`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(me.user.name, 'Smoke Tester');
+
+  // the account watchlist now contains the merged title
+  const list = await fetch(`${origin}/api/v1/watchlist?device_id=smoke-device`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(list.scope, 'user');
+  assert.deepEqual(list.items.map((i) => i.title_id), ['title-1']);
+
+  // watch history + recommendations
+  const reported = await fetch(`${origin}/api/v1/history`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify({ device_id: 'smoke-device', title_id: 'title-1', position_ratio: 0.45, position_seconds: 4, duration_seconds: 10 }),
+  });
+  assert.equal(reported.status, 201);
+  const history = await fetch(`${origin}/api/v1/history`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(history.count, 1);
+  assert.equal(history.items[0].title_id, 'title-1');
+  const recs = await fetch(`${origin}/api/v1/recommendations`, { headers: { cookie } }).then((r) => r.json());
+  assert.equal(recs.source.title_id, 'title-1');
+  assert.ok(recs.items.every((item) => item.genre === 'Sci-Fi' || item.genre === 'Comedy' || item.genre === 'Horror'));
+
+  // logout revokes: me → 401 with the same cookie
+  const out = await fetch(`${origin}/api/v1/auth/logout`, { method: 'POST', headers: { cookie } });
+  assert.equal(out.status, 200);
+  const cleared = cookieOf({ headers: out.headers });
+  assert.match(out.headers.getSetCookie()[0], /Max-Age=0/);
+  const after = await fetch(`${origin}/api/v1/auth/me`, { headers: { cookie: cleared || cookie } });
+  assert.equal(after.status, 401);
+  assert.ok(cleared.includes('sf_session='));
+
+  // login roundtrip with the fixture account
+  const login = await send('POST', '/api/v1/auth/login', { email: 'sipho@example.com', password: 'correct horse battery 9' });
+  assert.equal(login.status, 200);
+  assert.equal(login.json.user.email, 'sipho@example.com');
+  const loginCookie = cookieOf(login);
+  const me2 = await fetch(`${origin}/api/v1/auth/me`, { headers: { cookie: loginCookie } });
+  assert.equal(me2.status, 200);
+  const wrongPw = await send('POST', '/api/v1/auth/login', { email: 'sipho@example.com', password: 'nope nope nope' });
+  assert.equal(wrongPw.status, 401);
+  assert.equal(wrongPw.json.error, 'invalid_credentials');
+});
+
 test('unknown /api paths 404 as JSON', async () => {
   const res = await get('/api/v1/nope');
   assert.equal(res.status, 404);

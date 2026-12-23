@@ -45,6 +45,7 @@ npm run build    # production bundle in dist/
 | Story | Sixth tab: watch-time minutes, genre mix, 7-day chart, top titles and 8 badges, all computed on-device. |
 | Discover | Search overlay (⌘F) with fuzzy ranking, genre chips, recents; 👍/👎 ratings feeding a “For you” shelf. |
 | Watch party | Same-device rooms: cross-tab playback sync over BroadcastChannel and live reactions. |
+| Accounts & sync | Optional sign-in: scrypt + HttpOnly DB sessions, account-scoped My List, cross-device watch history, "Because you watched …", settings sync. Guests keep everything. |
 | PWA | Installable, offline app shell, maskable icons and app shortcuts. |
 | Player | Fullscreen theatre: auto-hiding controls, scrubbing with chapters, volume, speed menu, CC, PiP, resume, sleep timer, skippable pre-roll + mid-roll ads. | — |
 
@@ -106,7 +107,10 @@ Press `6` (or pick **Story** in the dock) for an on-device wrap-up of your viewi
 
 `⌘,`, the gear button or `?` opens the drawer. Everything persists to `localStorage`
 (`streamflix.settings.v1`), broadcasts to other tabs and is mirrored onto `<html data-theme data-motion
-data-density data-contrast data-solid data-lang>`, so CSS reacts instantly.
+data-density data-contrast data-solid data-lang>`, so CSS reacts instantly. Signed-in users get the
+whole blob synced to their account (`sf_user_settings`) — pulled on sign-in, pushed (debounced) on
+change — with an **Account** group at the top (name, email, sync status, name editor, sign out; or the
+guest badge with a sign-in CTA).
 
 | Group | Settings |
 |---|---|
@@ -154,11 +158,42 @@ language or My List change lands in every open tab immediately — with an echo 
 
 ---
 
+## Accounts, sync & guest mode
+
+Guests are the default state: the whole catalogue, the player and the live guide stay public with no
+account. Signing in (a two-panel auth screen from the header — **Sign in / Create account** tabs plus
+an explicit **Continue as guest**) only adds sync:
+
+* **Sessions** — `POST /api/v1/auth/register` · `/login` · `/logout` · `GET /api/v1/auth/me`.
+  Passwords are scrypt-hashed (`node:crypto`, salt`$`hash); the 30-day `sf_session` cookie is
+  HttpOnly + SameSite=Lax (Secure in production), and only `sha256(token)` is stored in `sf_sessions`.
+  Sign-out deletes the session row server-side. Login/register failures are rate-limited (10 per 15 min
+  per IP); login failures always return the same generic 401.
+* **My List** — signed-in users get an account-scoped watchlist (`sf_watchlist.user_id`) that syncs
+  across devices, including a manual order (`PATCH /api/v1/watchlist/reorder`). On first sign-in the
+  server merges this device's guest rows into the account (`ON CONFLICT DO NOTHING`) so nothing is
+  lost. Guests keep the original device-scoped behaviour.
+* **Continue watching** — the player reports real positions to `POST /api/v1/history` (throttled to one
+  request per title per 15 s, flushed on pause/end/close) into `sf_watch_events`; Home's
+  **Continue watching** row then follows the account across devices. A resume prompt asks
+  *“Resume ‘Title’? — you left off at 42%”* with a Start-over option.
+* **“Because you watched …”** — `GET /api/v1/recommendations` computes a real genre overlap from the
+  account's watch history (unwatched titles from the genres you watch most). Guests get the same
+  arithmetic computed on-device from local progress; no history means no shelf.
+* **Settings sync** — signed-in users get the whole settings blob in `sf_user_settings`
+  (`GET/PUT /api/v1/me/settings`, debounced), plus an editable account name (`PATCH /api/v1/me`).
+* **Guest badges** — wherever personal data shows (shelves, Library, Settings, the profile menu) a
+  *“Guest · this device”* pill with an inline *Sign in to sync* CTA appears. No nagging modals.
+
+---
+
 ## My List & Continue Watching
 
 `LibraryContext` keeps the saved ids and a `0–1` progress ratio per title (written every two seconds
 by the player). Every poster has a **+ / ✓** button, Home grows **Continue watching** and **My List**
-shelves with progress bars, the player resumes where you stopped, and removals offer **Undo**.
+shelves with progress bars, the player resumes where you stopped — asking first — and removals offer
+**Undo**. My List rows carry **play / move up / move down / remove** tools (the order persists
+server-side, account-scoped when signed in, device-scoped for guests).
 
 ![My List](./docs/my-list.png)
 
@@ -617,15 +652,21 @@ Everything reacts to it: the header avatar, kids mode, the profile switcher and 
 ads, so `StreamingPlayer` always runs the ad gate (trailers except it); the ad clip comes from the
 same presigned pipeline (`/api/v1/stream/ad`).
 
-My List (`src/context/LibraryContext.jsx`) syncs to the device-scoped server watchlist —
-`GET/POST/DELETE /api/v1/watchlist` — merging server rows on load and pushing every toggle; sync
-failures show in the header banner instead of pretending to be saved.
+My List (`src/context/LibraryContext.jsx`) syncs to the server watchlist —
+`GET/POST/DELETE /api/v1/watchlist` + `PATCH /api/v1/watchlist/reorder` — merging server rows on load
+and pushing every toggle and reorder. The scope is decided by the session cookie server-side
+(account when signed in, device for guests); sync failures show in the header banner instead of
+pretending to be saved.
+
+The header's account area is `src/context/AuthContext.jsx`: a **Sign in** button for guests, an
+account chip (name + initial) when signed in, and the profile menu carries the account block
+(name/email/sign-out or the guest badge with a sign-in CTA).
 
 ---
 
 ## Release notes
 
-`src/data/changelog.js` holds `APP_VERSION` (currently **3.0.0**) and the changelog. The header chip
+`src/data/changelog.js` holds `APP_VERSION` (currently **3.1.0**) and the changelog. The header chip
 opens the What's New modal, which also appears once per version (`streamflix.whatsnew.<version>`).
 
 ![What's new](./docs/whats-new.png)
@@ -646,9 +687,10 @@ and previews keep working.
 ```
 streamflix/
 ├── index.html
-├── api/[[...path]].js          # the whole backend: one Vercel serverless function
+├── api/fn.js                  # the whole backend: one Vercel serverless function
 ├── sql/001_schema.sql          # sf_ tables + seeds (idempotent)
 ├── tests/api.test.mjs          # backend tests with a mocked pg layer (node --test)
+├── tests/smoke-server.mjs      # dist/ + the real api over a fixture DB (end-to-end smoke)
 ├── .env.example                # required environment variables
 ├── vite.config.js               # host 0.0.0.0:5173, allowedHosts: true (previews/tunnels)
 ├── public/
@@ -659,16 +701,21 @@ streamflix/
     ├── App.jsx                  # tab shell, five sections, player modal, panels
     ├── index.css                # theme tokens, layout, cards, player, responsive rules
     ├── lib/
-│   └── install.js               # beforeinstallprompt capture for the PWA
+    │   ├── api.js               # the single fetch layer (/api/v1, cookie sessions)
+    │   ├── epg.js               # EPG fetch + guide mapping
+    │   ├── install.js           # beforeinstallprompt capture for the PWA
+    │   ├── personalize.js       # "Because you watched …" (server + on-device computation)
+    │   └── browseQuery.js       # debounced server-side browse filters
 ├── navigation/
     │   ├── tabs.js
     │   └── useTabRouter.js
     ├── i18n/strings.js          # en / zu / af + useT()
     ├── context/
+    │   ├── AuthContext.jsx          # session state: register / login / logout / me
     │   ├── CatalogContext.jsx       # catalogue + stats from /api/v1 (loading/error states)
     │   ├── ProfilesContext.jsx      # server-backed profiles, active profile, PIN ops
-    │   ├── SettingsContext.jsx      # preferences + theme tokens + cross-tab sync
-    │   ├── LibraryContext.jsx       # My List (+ server watchlist sync), progress, downloads
+    │   ├── SettingsContext.jsx      # preferences + theme tokens + cross-tab sync (+ account sync)
+    │   ├── LibraryContext.jsx       # My List (account/device watchlist sync), progress, history reporting
     │   └── NotificationsContext.jsx # activity feed
     ├── data/
     │   ├── catalog.js           # UI rules + API row mappers (content comes from /api/v1/catalog)
@@ -676,11 +723,12 @@ streamflix/
     └── components/
         ├── FlexCarousel · OptionWheel · FluidGlass · ProfileCard · PixelCard
         ├── Counter · HoloMosaic · Threads · FaultyTerminal
+        ├── AuthScreen.jsx + .css   # two-panel sign-in / create-account / guest screen
         ├── BrainNav.jsx + .css      # gooey nav / mobile dock
         ├── CommandPalette.jsx + .css
-        ├── SettingsPanel.jsx + .css # settings drawer
+        ├── SettingsPanel.jsx + .css # settings drawer (account group included)
         ├── ActivityPanel.jsx + .css # downloads + activity drawer
-        ├── ProfileMenu.jsx + .css   # header profile switcher
+        ├── ProfileMenu.jsx + .css   # header profile switcher + account block
         ├── PinPad.jsx + .css        # 4-digit PIN gate
         ├── MiniPlayer.jsx + .css    # persistent corner player
         ├── PartyPanel.jsx + .css    # watch-party drawer (code, members, reactions)
@@ -706,18 +754,22 @@ Extra dependencies: `ogl` (WebGL2) and `@hugeicons/*` (`ProfileCard`).
 
 ## Architecture — the real backend
 
-One serverless function (`api/[[...path]].js`) serves every `/api/*` route. It talks to **Supabase
+One serverless function (`api/fn.js`) serves every `/api/*` route. It talks to **Supabase
 Postgres** (direct `pg` connection, all tables prefixed `sf_` — schema in `sql/001_schema.sql`,
 idempotent) and presigns **Cloudflare R2** media with hand-rolled SigV4 (no AWS SDK).
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/catalog` | Featured titles with real metadata, the coming-soon slate and series episodes (`s-maxage=300`). |
+| `GET /api/v1/catalog` | Featured titles with real metadata, the coming-soon slate and series episodes (`s-maxage=300`). Optional real-SQL filters: `?genre=` · `?kind=movie\|series` · `?q=` (title/synopsis/cast) · `?sort=match\|new\|az\|short\|rating`. |
 | `GET /api/v1/stream/:key` | Allowlisted media keys (`clip-1..4`, `ad`) → a 60-minute presigned R2 GET URL. |
 | `GET /api/v1/epg` | The live schedule: backfills any missing days (14 kept warm) into `sf_schedule`, then returns today + tomorrow per channel. |
 | `GET /api/v1/stats` | Real counts: titles, episodes, coming-soon rows, channels. |
 | `GET/POST /api/v1/profiles` · `PATCH /api/v1/profiles/:id` · `POST /api/v1/profiles/:id/verify` | Per-device profiles; optional 4-digit PIN stored bcrypt-hashed (never a default), verification rate-limited to 10/hour/device. |
-| `GET/POST/DELETE /api/v1/watchlist` | Device- or profile-scoped saved titles (idempotent). |
+| `POST /api/v1/auth/register` · `/login` · `/logout` · `GET /api/v1/auth/me` | Accounts (scrypt hashes) and 30-day HttpOnly DB sessions; the device's guest watchlist merges into the account on sign-in; login failures rate-limited. |
+| `GET/POST/DELETE /api/v1/watchlist` · `PATCH /api/v1/watchlist/reorder` | Saved titles — account-scoped when the session cookie is present (cross-device + manual order), device- or profile-scoped for guests (idempotent). |
+| `POST/GET/DELETE /api/v1/history` | Per-account watch events (upsert on `user_id, title_id`): positions power Continue watching. |
+| `GET /api/v1/recommendations` | "Because you watched …" — real genre overlap computed from the account's watch history. |
+| `PATCH /api/v1/me` · `GET/PUT /api/v1/me/settings` | Account name/avatar and the synced settings blob (validated, flat JSON only). |
 
 The schedule is deterministic (FNV-hashed slots over the real titles, per-channel genre/maturity
 pools), so the guide is stable per day and backfills invisibly. Client-side, `src/lib/api.js` is the
@@ -740,9 +792,10 @@ Routing is hash-based (`/#/browse`), so no SPA rewrites are needed and every dee
 refresh; `/api/*` is never rewritten over. Set the environment variables from
 [`.env.example`](./.env.example) in the Vercel project (`SUPABASE_DB_URL`, `R2_ENDPOINT`,
 `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `APP_NAME`), then apply
-`sql/001_schema.sql` to the database once. Preferences and viewing progress still live in
-`localStorage`; the catalogue, schedule, profiles and watchlist live in Postgres, and the media in
-R2. See [DEPLOY.md](./DEPLOY.md) for the live project details.
+`sql/001_schema.sql` to the database once. Guests keep preferences and viewing progress in
+`localStorage`; signed-in users get My List, watch history and settings in Postgres, the catalogue,
+schedule and profiles always in Postgres, and the media in R2. See [DEPLOY.md](./DEPLOY.md) for the
+live project details.
 
 ---
 

@@ -45,7 +45,7 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
   const settings = useSettings();
   const { speed, subtitles, subtitleSize, quality, skipIntro, autoplay, sleepTimer, audioLang, audioDescription } = settings;
   const { skipSeconds, hideDelay, startFullscreen, volume, muted } = settings;
-  const { progress, setProgress, downloads, ratings, rate } = useLibrary();
+  const { progress, reportProgress, downloads, ratings, rate } = useLibrary();
   const party = useParty();
   const download = itemId ? downloads[itemId] : null;
 
@@ -85,6 +85,48 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
   const [hud, setHud] = useState(null);
 
   const savedRatio = itemId ? progress[itemId] || 0 : 0;
+
+  // resume prompt: when there is a saved position, ask before jumping into it
+  const [resumePrompt, setResumePrompt] = useState(null); // { ratio }
+  const [resumedFrom, setResumedFrom] = useState(0); // ratio actually resumed from (drives the chip)
+  const resumeTimer = useRef(0);
+
+  const applyResume = (ratio) => {
+    const v = videoRef.current;
+    if (v && Number.isFinite(v.duration) && ratio > 0) {
+      v.currentTime = Math.min(v.duration - 0.2, ratio * v.duration);
+      v.play().catch(() => {});
+    }
+  };
+
+  const openResumePrompt = (ratio) => {
+    setResumePrompt({ ratio });
+    window.clearTimeout(resumeTimer.current);
+    // auto-resume after 7s so the flow never blocks a viewer who walked away
+    resumeTimer.current = window.setTimeout(() => {
+      setResumePrompt((prompt) => {
+        if (prompt) {
+          applyResume(prompt.ratio);
+          setResumedFrom(prompt.ratio);
+        }
+        return null;
+      });
+    }, 7000);
+  };
+
+  const resolveResume = (resume) => {
+    window.clearTimeout(resumeTimer.current);
+    const prompt = resumePrompt;
+    setResumePrompt(null);
+    if (resume && prompt) {
+      applyResume(prompt.ratio);
+      setResumedFrom(prompt.ratio);
+    } else {
+      videoRef.current?.play().catch(() => {});
+    }
+  };
+
+  useEffect(() => () => window.clearTimeout(resumeTimer.current), []);
 
   // The real stream lives in R2 behind presigned URLs — ask the backend for a
   // fresh link before play (memoised briefly by the api module).
@@ -153,9 +195,12 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
     setMidRollDone(false);
     setEnded(false);
     setResumed(false);
+    setResumedFrom(0);
     setError(false);
     setNextIn(0);
     setTime(0);
+    setResumePrompt(null);
+    window.clearTimeout(resumeTimer.current);
   }, [videoKey, showAds]);
 
   // ── ad skip countdown ────────────────────────────────────────────
@@ -167,8 +212,11 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
 
   useEffect(() => {
     const v = videoRef.current;
-    if (v) v.play().catch(() => {});
-  }, [activeSource]);
+    if (!v) return;
+    // hold the start while the resume prompt is deciding where to begin
+    if (resumePrompt) v.pause();
+    else v.play().catch(() => {});
+  }, [activeSource, resumePrompt]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -401,16 +449,29 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
     const v = videoRef.current;
     if (!v) return;
     setDuration(v.duration || 0);
-    if (!playingAd && !resumed && savedRatio > 0.02 && savedRatio < 0.95) {
-      v.currentTime = savedRatio * v.duration;
-      setResumed(true);
-    } else if (!playingAd && skipIntro && !resumed) {
-      v.currentTime = Math.min(12, (v.duration || 20) * 0.04);
-      setResumed(true);
+    if (!playingAd && !resumed) {
+      if (savedRatio > 0.02 && savedRatio < 0.95) {
+        // a saved position exists — ask (auto-resumes after a few seconds)
+        openResumePrompt(savedRatio);
+        setResumed(true);
+      } else if (skipIntro) {
+        v.currentTime = Math.min(12, (v.duration || 20) * 0.04);
+        setResumed(true);
+      }
     }
   };
 
   const lastSaved = useRef(0);
+  const latestPosition = useRef(null);
+  const reportProgressRef = useRef(reportProgress);
+  reportProgressRef.current = reportProgress;
+  // leaving the player (close, minimise, navigate) flushes the position once
+  useEffect(() => () => {
+    const last = latestPosition.current;
+    if (last && last.id && last.ratio > 0.01 && last.ratio < 0.99) {
+      reportProgressRef.current(last.id, last.ratio, last.seconds, last.duration, { force: true });
+    }
+  }, []);
   const handleTimeUpdate = () => {
     const v = videoRef.current;
     if (!v) return;
@@ -425,7 +486,9 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
     const now = Date.now();
     if (now - lastSaved.current > 2000) {
       lastSaved.current = now;
-      setProgress(itemId, v.currentTime / v.duration);
+      // local progress always; the account history is throttled inside
+      reportProgress(itemId, v.currentTime / v.duration, v.currentTime, v.duration);
+      latestPosition.current = { id: itemId, ratio: v.currentTime / v.duration, seconds: v.currentTime, duration: v.duration };
     }
     if (showAds && !midRollDone && v.duration > 30 && v.currentTime / v.duration > 0.5) {
       setMidRollDone(true);
@@ -445,7 +508,7 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
       onTrailerEnd?.();
       return undefined;
     }
-    if (itemId) setProgress(itemId, 1);
+    if (itemId) reportProgress(itemId, 1, time || duration, duration, { force: true });
     setEnded(true);
     if (autoplay && onNext) {
       setNextIn(6);
@@ -616,6 +679,12 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
             onPause={() => {
               setPlaying(false);
               broadcast({ playing: false, time: videoRef.current?.currentTime || 0 });
+              // pausing the main video flushes the watch position immediately
+              if (!playingAd && itemId && videoRef.current?.duration) {
+                const v = videoRef.current;
+                latestPosition.current = { id: itemId, ratio: v.currentTime / v.duration, seconds: v.currentTime, duration: v.duration };
+                reportProgress(itemId, v.currentTime / v.duration, v.currentTime, v.duration, { force: true });
+              }
             }}
             onSeeked={() => broadcast({ playing: !videoRef.current?.paused, time: videoRef.current?.currentTime || 0 })}
             onWaiting={() => setBuffering(true)}
@@ -668,6 +737,25 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
 
         {toast && <div className="pl-toast">{toast}</div>}
 
+        {resumePrompt && (
+          <div className="pl-resume" role="dialog" aria-label="Resume playback">
+            <strong>Resume &ldquo;{title}&rdquo;?</strong>
+            <span>
+              You left off at {Math.round(resumePrompt.ratio * 100)}%
+              {duration ? ` (${fmt(resumePrompt.ratio * duration)} of ${fmt(duration)})` : ''}.
+            </span>
+            <div className="pl-resume__actions">
+              <button type="button" className="btn btn-red btn-sm" onClick={() => resolveResume(true)}>
+                Resume
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => resolveResume(false)}>
+                Start over
+              </button>
+            </div>
+            <em>Resuming automatically in a moment…</em>
+          </div>
+        )}
+
         {hud && (
           <div className="pl-hud" data-kind={hud.kind} role="status" aria-live="polite">
             {hud.kind === 'seek' && (
@@ -706,8 +794,8 @@ export default function StreamingPlayer({ itemId, title, videoKey, poster, onClo
           </div>
         )}
 
-        {resumed && savedRatio > 0.02 && time < savedRatio * duration - 1 && (
-          <div className="resume-chip">Resumed at {Math.round(savedRatio * 100)}%</div>
+        {resumedFrom && time < resumedFrom * duration - 1 && (
+          <div className="resume-chip">Resumed at {Math.round(resumedFrom * 100)}%</div>
         )}
 
         {showKeys && (

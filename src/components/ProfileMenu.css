@@ -78,3 +78,51 @@
 @media (max-width: 620px) {
   .pmenu { width: 260px; right: -6px; }
 }
+
+/* ── account block (signed in) / guest badge (AUTH-PATTERN) ────── */
+.pmenu__account {
+  padding: 4px 8px 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  gap: 8px;
+}
+.pmenu__acct-row { display: flex; align-items: center; gap: 10px; }
+.pmenu__acct-avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent, #e50914);
+  font-weight: 800; font-size: 14px;
+  flex: none;
+}
+.pmenu__acct-avatar--guest { background: rgba(255, 255, 255, 0.12); font-size: 16px; }
+.pmenu__acct-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pmenu__acct-text strong { font-size: 13px; font-weight: 650; }
+.pmenu__acct-text em { font-size: 10.5px; font-style: normal; opacity: 0.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pmenu__acct-sync { margin: 0; font-size: 10.5px; line-height: 1.5; opacity: 0.55; }
+.pmenu__signout {
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+.pmenu__signout:hover { background: rgba(255, 255, 255, 0.13); }
+.pmenu__signin {
+  height: 38px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--accent, #e50914);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 150ms ease;
+}
+.pmenu__signin:hover { filter: brightness(1.1); }

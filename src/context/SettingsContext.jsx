@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../lib/api';
+import { useAuth } from './AuthContext';
 
 const STORAGE_KEY = 'streamflix.settings.v1';
 const CHANNEL = 'streamflix-settings';
@@ -103,6 +105,46 @@ export function SettingsProvider({ children }) {
   const [settings, setSettings] = useState(load);
   const channelRef = useRef(null);
   const remoteRef = useRef(false);
+  const { user } = useAuth();
+  // when the server's settings are applied locally, skip the immediate echo push
+  const skipNextPush = useRef(false);
+
+  // Signed-in users: the server blob is the source of truth across devices.
+  // Pull once per sign-in / session boot (a pull failure keeps the local
+  // settings — never silently faked sync).
+  useEffect(() => {
+    if (!user) return undefined;
+    let alive = true;
+    api
+      .mySettings()
+      .then((data) => {
+        if (!alive || !data || !data.settings || !Object.keys(data.settings).length) return;
+        skipNextPush.current = true;
+        remoteRef.current = true; // do not broadcast a loop to other tabs
+        setSettings({ ...DEFAULTS, ...data.settings });
+      })
+      .catch(() => {
+        /* offline: local settings stay; sync resumes on the next change */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [user && user.id]);
+
+  // local changes push up (debounced) while signed in
+  useEffect(() => {
+    if (!user) return undefined;
+    if (skipNextPush.current) {
+      skipNextPush.current = false;
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      api.putMySettings(settings).catch(() => {
+        /* a failed push is retried by the next change — no fake success */
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [settings, user && user.id]);
 
   // persist + broadcast to other tabs
   useEffect(() => {

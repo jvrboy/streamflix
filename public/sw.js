@@ -1,6 +1,6 @@
 self.__PRECACHE__ = [];
 /* StreamFlix service worker — offline app shell + asset cache */
-const VERSION = 'streamflix-v3.0.0';
+const VERSION = 'streamflix-v3.1.0';
 const PRECACHE = self.__PRECACHE__ || [];
 const SHELL = [
   '/',
